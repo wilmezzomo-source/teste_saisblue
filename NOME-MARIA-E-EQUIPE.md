@@ -15,3 +15,5 @@ O mesmo botão permite corrigir outros nomes da equipe, sem nova atualização d
 A alteração atualiza o nome da conta e o rótulo nos cards vinculados ao mesmo identificador, inclusive na lixeira. Não transfere leads, reinicia a alternância Grasi/Maria, troca senha/e-mail ou encerra sessões. Datas da oportunidade, etapas, observações e mensagens são preservadas. O histórico registra a alteração de nome; formulários antigos de um card afetado devem recarregá-lo antes de salvar.
 
 No servidor, use **Sais Blue CRM → Atualizar e abrir CRM** e confirme **2026.12.01.2**. Recarregue os navegadores da equipe. Publicar a atualização não comprova sua aplicação no servidor da empresa; os testes usam contas e leads fictícios.
+
+O código passou em 229 testes no Windows e no Chromium. O manifesto e o pacote público foram conferidos. Evidências e limites em [VALIDACAO-NOME-EQUIPE.md](VALIDACAO-NOME-EQUIPE.md).
