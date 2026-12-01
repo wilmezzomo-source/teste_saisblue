@@ -24,3 +24,5 @@ Se houver mais de uma Maria, selecione a conta correta e salve. Grasi e Maria pr
 No servidor, use **Sais Blue CRM → Atualizar e abrir CRM** e confirme a versão **2026.12.01.1**. Recarregue os navegadores da equipe. Confira as três contas em Integrações. A atualização pelo canal público não significa que o servidor da empresa já aplicou o pacote.
 
 Os testes usam dados fictícios e transporte Meta simulado. Cobrem a matriz por perfil/estado, alternância simultânea, mensagens duplicadas, reinício, preservação de carteiras, acesso privado de Maria, cadastro manual, conta inativa, homônimas, alteração de nome, configurações e rollback da atribuição junto da vez.
+
+O código passou em 225 testes no Windows e na suíte Chromium. Pacote e manifesto público foram conferidos. As evidências e limites estão em [VALIDACAO-DISTRIBUICAO-EQUIPE.md](VALIDACAO-DISTRIBUICAO-EQUIPE.md).
