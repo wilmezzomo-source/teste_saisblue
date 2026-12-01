@@ -34,7 +34,7 @@ app.config['META_SENDER']=fake_sender
 app.config['ACCESS_URL']=''
 with database(app) as db:
  db.execute('INSERT INTO users VALUES(?,?,?,?,?,1,?)',('admin-test','admin@example.test','Admin de demonstração',password(os.environ['TEST_PASSWORD']),'admin',time.time()))
- db.execute('INSERT INTO users VALUES(?,?,?,?,?,1,?)',('maria-test','maria@example.test','Maria',password(os.environ['TEST_PASSWORD']),'member',time.time()))
+ db.execute('INSERT INTO users VALUES(?,?,?,?,?,1,?)',('maria-test','maria@example.test','maria@example.test',password(os.environ['TEST_PASSWORD']),'member',time.time()))
 start_automation_worker(app)
 serve(app,host='127.0.0.1',port=3001,threads=4)
 `,
@@ -87,7 +87,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   await member.goto(base + "/");
   await member.waitForURL(url=>url.pathname==="/login");
   await login(admin, "admin@example.test", secret);
-  await admin.locator("#release-version").filter({hasText:"2026.12.01.1"}).waitFor();
+  await admin.locator("#release-version").filter({hasText:"2026.12.01.2"}).waitFor();
   assert.equal(await admin.locator("#new-contact").isVisible(), true);
   const appManifest=await admin.evaluate(async()=>(await fetch('/manifest.webmanifest')).json());
   assert.equal(appManifest.display,'standalone');
@@ -106,6 +106,12 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   assert.match(await admin.evaluate(() => requestKey()), /^[a-f0-9]{32}$/);
   await admin.locator("[data-view=team]").click();
   await admin.evaluate(async()=>load()); // Server-side filters and pagination are asynchronous.
+  await admin.locator('[data-rename-user="maria-test"]').click();
+  await admin.locator('#team-name-form [name=team_name]').fill('Maria Bresolin');
+  await admin.getByRole('button',{name:'Salvar nome da equipe',exact:true}).click();
+  await admin.getByRole('status').filter({hasText:'Nome da equipe atualizado.'}).waitFor();
+  await admin.getByRole('cell',{name:'Maria Bresolin',exact:true}).waitFor();
+  assert.equal((await admin.evaluate(async()=>(await api('/api/team')).users.find(u=>u.id==='maria-test'))).email,'maria@example.test');
   await admin.locator("#invite-form [name=email]").fill("vendas@example.test");
   await admin.getByRole("button", { name: "Gerar convite" }).click();
   await admin.locator("#invite-result:not([hidden])").waitFor();
@@ -248,6 +254,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
     .getByText("Você acessa somente suas oportunidades.", { exact: true })
     .waitFor();
   assert.equal(await member.locator("#invite-form").count(), 0);
+  assert.equal(await member.locator('[data-rename-user]').count(),0);
   await member.locator("[data-view=contacts]").click();
   await member.evaluate(async()=>load()); // Server-side filters and pagination are asynchronous.
   await member

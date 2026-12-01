@@ -137,6 +137,70 @@ class CRMTest(unittest.TestCase):
             self.assertEqual(client.post('/api/login',json={'email':'missing@example.test','password':'wrong'}).status_code,401)
         self.assertEqual(client.post('/api/login',json={'email':'missing@example.test','password':'wrong'}).status_code,429)
 
+    def test_team_name_edit_preserves_identity_sessions_routing_and_lead_data(self):
+        lead=self.simulate()
+        self.assertEqual(self.post('/api/update',{'id':lead['id'],'revision':lead['revision'],'owner_id':'member-id'}).status_code,200)
+        before=self.member.get('/api/contacts').json['contacts'][0]
+        cached=self.member.get('/api/workspace?view=contacts')
+        with database(self.app) as db:
+            original=dict(db.execute("SELECT * FROM users WHERE id='member-id'").fetchone())
+            sessions=[tuple(row) for row in db.execute("SELECT * FROM sessions WHERE user_id='member-id'")]
+            db.execute("INSERT INTO crm_settings VALUES('qualification_consumer_turn','maria')")
+        result=self.post('/api/team/name',{'id':'member-id','name':' Maria Bresolin '})
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(result.json['user']['name'],'Maria Bresolin')
+        with database(self.app) as db:
+            person=dict(db.execute("SELECT * FROM users WHERE id='member-id'").fetchone())
+            self.assertEqual({k:v for k,v in person.items() if k!='name'},{k:v for k,v in original.items() if k!='name'})
+            self.assertEqual([tuple(row) for row in db.execute("SELECT * FROM sessions WHERE user_id='member-id'")],sessions)
+            self.assertEqual(db.execute("SELECT value FROM crm_settings WHERE key='qualification_consumer_turn'").fetchone()[0],'maria')
+        self.assertEqual(self.member.get('/api/me').json['user']['name'],'Maria Bresolin')
+        after=self.member.get('/api/contacts').json['contacts'][0]
+        for field in ('id','owner_id','stage','city_id','lead_profile','value','note','updated','messages'):
+            self.assertEqual(after[field],before[field],field)
+        self.assertEqual(after['owner'],'Maria Bresolin')
+        self.assertEqual(after['revision'],before['revision']+1)
+        refreshed=self.member.get('/api/workspace?view=contacts',headers={'If-None-Match':cached.headers['ETag']})
+        self.assertEqual(refreshed.status_code,200)
+        self.assertEqual(refreshed.json['contacts'][0]['owner'],'Maria Bresolin')
+        self.assertEqual(self.post('/api/team/name',{'id':'member-id','name':'Maria Bresolin'}).status_code,200)
+        self.assertEqual(self.member.get('/api/contacts').json['contacts'][0]['revision'],after['revision'])
+
+    def test_team_name_edit_requires_admin_valid_name_and_known_account(self):
+        self.assertEqual(self.post('/api/team/name',{'id':'member-id','name':'Outra'},self.member,self.member_csrf).status_code,403)
+        for name in ('','   ','x'*121,None,42):
+            self.assertEqual(self.post('/api/team/name',{'id':'member-id','name':name}).status_code,400)
+        self.assertEqual(self.post('/api/team/name',{'id':'missing','name':'Maria Bresolin'}).status_code,404)
+        self.assertEqual(self.post('/api/team/name',{'id':'admin-id','name':'Willian'}).status_code,200)
+        self.assertEqual(self.client.get('/api/me').json['user']['name'],'Willian')
+        self.assertEqual(self.client.get('/api/me').json['user']['role'],'admin')
+
+    def test_upgrade_repairs_selected_maria_email_display_once(self):
+        lead=self.simulate()
+        with database(self.app) as db:
+            db.execute("UPDATE users SET name=email WHERE id='member-id'")
+            db.execute("UPDATE contacts SET owner='member@example.test',owner_id='member-id' WHERE id=?",(lead['id'],))
+            db.execute("INSERT INTO crm_settings VALUES('qualification',?)",(json.dumps({'enabled':False,'assignment_mode':'regional','regional_owners':{'maria':'member-id'}}),))
+        create_app(dict(self.app.config))
+        self.assertEqual(self.member.get('/api/me').json['user']['name'],'Maria Bresolin')
+        self.assertEqual(self.member.get('/api/me').json['user']['email'],'member@example.test')
+        card=self.member.get('/api/contacts').json['contacts'][0]
+        self.assertEqual((card['owner'],card['owner_id'],card['stage']),('Maria Bresolin','member-id',lead['stage']))
+        with database(self.app) as db:
+            self.assertEqual(db.execute("SELECT COUNT(*) FROM audit WHERE action='Nome de integrante alterado'").fetchone()[0],1)
+        self.post('/api/team/name',{'id':'member-id','name':'member@example.test'})
+        create_app(dict(self.app.config))
+        self.assertEqual(self.member.get('/api/me').json['user']['name'],'member@example.test')
+
+    def test_maria_repair_waits_for_selected_account_without_guessing(self):
+        with database(self.app) as db:db.execute('UPDATE users SET name=email')
+        create_app(dict(self.app.config))
+        self.assertEqual(self.member.get('/api/me').json['user']['name'],'member@example.test')
+        result=self.post('/api/automation',{'enabled':False,'regional_owners':{'maria':'member-id'}})
+        self.assertEqual(result.status_code,200)
+        self.assertEqual(self.member.get('/api/me').json['user']['name'],'Maria Bresolin')
+        self.assertEqual(self.client.get('/api/me').json['user']['name'],'admin@example.test')
+
     def test_signed_webhook_replay_window_and_account(self):
         payload=self.meta_payload(timestamp=int(time.time()-300))
         self.assertEqual(self.signed(payload).status_code,200)

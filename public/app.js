@@ -668,7 +668,7 @@ function bindTrash() {
   });
 }
 function teamView() {
-  return `<div class="panel"><h3>Pessoas com acesso</h3><p>Somente o administrador vê todas as oportunidades e as que estão sem responsável. Cada atendente vê e edita apenas as atribuídas à sua conta, inclusive no mapa, atendimento e indicadores.</p><div class="table-wrap"><table><thead><tr><th>PESSOA</th><th>E-MAIL</th><th>PERFIL</th><th>SITUAÇÃO</th>${currentUser.role === "admin" ? "<th>AÇÕES</th>" : ""}</tr></thead><tbody>${teamUsers.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${u.role === "admin" ? "Administrador" : "Membro"}</td><td>${u.active ? "Ativo" : "Desativado"}</td>${currentUser.role === "admin" ? `<td><button class="secondary" data-reset-user="${u.id}" ${!u.active ? "disabled" : ""}>Redefinir senha</button> ${u.id !== currentUser.id ? `<button class="secondary" data-toggle-user="${u.id}">${u.active ? "Desativar" : "Reativar"}</button>` : ""}</td>` : ""}</tr>`).join("")}</tbody></table></div></div>${currentUser.role === "admin" ? `<div class="panel" style="margin-top:20px"><h3>Convidar alguém para a equipe</h3><p>Gere um link individual e compartilhe com a pessoa. O convite vale por 48 horas e só pode ser usado uma vez. O link não é enviado por e-mail automaticamente.</p><form id="invite-form"><div class="detail-grid"><label>E-mail da pessoa<input type="email" name="email" required autocomplete="off"></label><label>Perfil<select name="role"><option value="member">Atendente · somente suas oportunidades</option></select></label></div><div class="dialog-actions"><button class="primary">Gerar convite</button></div></form><div id="invite-result" hidden><label>Link de acesso individual<input id="invite-link" readonly></label><p>Compartilhe somente com a pessoa convidada.</p><button id="copy-invite" class="secondary">Copiar link</button></div></div>` : '<div class="info-banner"><span>✓</span><div><strong>Você acessa somente suas oportunidades.</strong><p>Você também pode cadastrar oportunidades manuais para sua conta. Para transferir atendimentos ou recuperar senhas, fale com o administrador.</p></div></div>'}`;
+  return `<div class="panel"><h3>Pessoas com acesso</h3><p>Somente o administrador vê todas as oportunidades e as que estão sem responsável. Cada atendente vê e edita apenas as atribuídas à sua conta, inclusive no mapa, atendimento e indicadores.</p><div class="table-wrap"><table><thead><tr><th>PESSOA</th><th>E-MAIL</th><th>PERFIL</th><th>SITUAÇÃO</th>${currentUser.role === "admin" ? "<th>AÇÕES</th>" : ""}</tr></thead><tbody>${teamUsers.map((u) => `<tr><td>${esc(u.name)}</td><td>${esc(u.email)}</td><td>${u.role === "admin" ? "Administrador" : "Membro"}</td><td>${u.active ? "Ativo" : "Desativado"}</td>${currentUser.role === "admin" ? `<td><button class="secondary" data-rename-user="${esc(u.id)}" aria-label="Editar nome de ${esc(u.name)}">Editar nome</button> <button class="secondary" data-reset-user="${u.id}" ${!u.active ? "disabled" : ""}>Redefinir senha</button> ${u.id !== currentUser.id ? `<button class="secondary" data-toggle-user="${u.id}">${u.active ? "Desativar" : "Reativar"}</button>` : ""}</td>` : ""}</tr>`).join("")}</tbody></table></div></div>${currentUser.role === "admin" ? `<div class="panel" style="margin-top:20px"><h3>Convidar alguém para a equipe</h3><p>Gere um link individual e compartilhe com a pessoa. O convite vale por 48 horas e só pode ser usado uma vez. O link não é enviado por e-mail automaticamente.</p><form id="invite-form"><div class="detail-grid"><label>E-mail da pessoa<input type="email" name="email" required autocomplete="off"></label><label>Perfil<select name="role"><option value="member">Atendente · somente suas oportunidades</option></select></label></div><div class="dialog-actions"><button class="primary">Gerar convite</button></div></form><div id="invite-result" hidden><label>Link de acesso individual<input id="invite-link" readonly></label><p>Compartilhe somente com a pessoa convidada.</p><button id="copy-invite" class="secondary">Copiar link</button></div></div>` : '<div class="info-banner"><span>✓</span><div><strong>Você acessa somente suas oportunidades.</strong><p>Você também pode cadastrar oportunidades manuais para sua conta. Para transferir atendimentos ou recuperar senhas, fale com o administrador.</p></div></div>'}`;
 }
 function showInvite(path) {
   $("#invite-result").hidden = false;
@@ -678,6 +678,30 @@ function showInvite(path) {
 }
 function bindTeam() {
   if (currentUser.role !== "admin") return;
+  const nameForm=$('#team-name-form');
+  document.querySelectorAll('[data-rename-user]').forEach(button=>{
+    button.onclick=()=>{
+      const person=teamUsers.find(user=>user.id===button.dataset.renameUser);
+      nameForm.dataset.userId=person.id;
+      nameForm.elements.team_name.value=person.name;
+      $('#team-name-dialog').showModal();
+      nameForm.elements.team_name.focus();
+    };
+  });
+  nameForm.onsubmit=async(event)=>{
+    event.preventDefault();
+    const button=nameForm.querySelector('[type=submit]');button.disabled=true;
+    try {
+      await api('/api/team/name',{id:nameForm.dataset.userId,name:nameForm.elements.team_name.value});
+      teamUsers=(await api('/api/team')).users;
+      currentUser=(await api('/api/me')).user;
+      $('#profile-name').textContent=currentUser.name;
+      $('#team-name-dialog').close();
+      render();
+      toast('Nome da equipe atualizado.');
+    } catch(error){toast(error.message);}
+    finally{button.disabled=false;}
+  };
   $("#invite-form").onsubmit = async (e) => {
     e.preventDefault();
     try {

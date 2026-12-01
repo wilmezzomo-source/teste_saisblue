@@ -168,6 +168,14 @@
       </form>
     </dialog>
     <dialog id="detail-dialog"><div id="detail"></div></dialog>
+    <dialog id="team-name-dialog" aria-labelledby="team-name-title">
+      <form id="team-name-form">
+        <div class="dialog-header"><h2 id="team-name-title">Editar nome da equipe</h2><button type="button" class="close" data-close="team-name-dialog" aria-label="Fechar edição do nome">×</button></div>
+        <p>O nome aparece na equipe e nos cards atribuídos à pessoa. O e-mail de acesso e os leads continuam os mesmos.</p>
+        <label>Nome da pessoa<input name="team_name" required maxlength="120" autocomplete="off"></label>
+        <div class="dialog-actions"><button type="button" class="secondary" data-close="team-name-dialog">Cancelar</button><button type="submit" class="primary">Salvar nome da equipe</button></div>
+      </form>
+    </dialog>
     <dialog id="call-dialog" aria-label="Agendar próxima chamada"><div id="call-dialog-content"></div></dialog>
     <dialog id="notifications-dialog" aria-labelledby="notifications-title">
       <div class="dialog-header"><h2 id="notifications-title">Seus avisos</h2><button type="button" class="close" id="close-notifications" aria-label="Fechar avisos">×</button></div>

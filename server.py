@@ -33,7 +33,7 @@ import workspace
 ROOT = Path(__file__).parent
 STAGES = ['Novo contato', 'Em atendimento', 'Negociação', 'Ganho', 'Perdido']
 SESSION_TTL = 12 * 3600
-RELEASE = '2026.12.01.1'
+RELEASE = '2026.12.01.2'
 
 
 class Problem(Exception):
@@ -107,6 +107,35 @@ def database(app):
         db.close()
 
 
+def rename_team_account(db, uid, name, actor='Sistema', actor_id=None):
+    person=db.execute('SELECT * FROM users WHERE id=?',(uid,)).fetchone()
+    if not person:
+        raise Problem('Pessoa não encontrada.',404)
+    if person['name']==name:
+        return person
+    db.execute('UPDATE users SET name=? WHERE id=?',(name,uid))
+    # Only the display label changes. Identity, routing, sessions and ownership
+    # stay attached to the same account; stale card edits must reload revision.
+    db.execute('UPDATE contacts SET owner=?,revision=revision+1 WHERE owner_id=? AND owner<>?',(name,uid,name))
+    db.execute('INSERT INTO audit(user_id,actor,action,details,created) VALUES(?,?,?,?,?)',
+               (actor_id,actor,'Nome de integrante alterado',json.dumps({'user_id':uid,'antes':person['name'],'depois':name},ensure_ascii=False),now()))
+    return db.execute('SELECT * FROM users WHERE id=?',(uid,)).fetchone()
+
+
+def repair_maria_display_name(db):
+    key='maria_display_name_20261201'
+    if db.execute('SELECT 1 FROM crm_settings WHERE key=?',(key,)).fetchone():return
+    saved=db.execute("SELECT value FROM crm_settings WHERE key='qualification'").fetchone()
+    uid=json.loads(saved['value']).get('regional_owners',{}).get('maria','') if saved else ''
+    person=db.execute("SELECT * FROM users WHERE id=? AND active=1 AND role='member'",(uid,)).fetchone()
+    if not person:return
+    # The administrator's selected account is the identity. Never choose an
+    # account by guessing an e-mail or rename an unrelated person with this name.
+    if person['name'].strip().casefold()==person['email'].strip().casefold():
+        rename_team_account(db,uid,'Maria Bresolin')
+    db.execute('INSERT INTO crm_settings VALUES(?,?)',(key,uid))
+
+
 def init_db(app):
     with database(app) as db:
         db.execute('PRAGMA journal_mode=WAL')
@@ -177,6 +206,7 @@ def init_db(app):
             if referred:
                 db.execute('UPDATE contacts SET ad_origin=1 WHERE id=?', (row['id'],))
         workspace.init(db,RELEASE)
+        repair_maria_display_name(db)
 
 
 def audit(db, action, cid=None, details=None, actor=None):
@@ -590,6 +620,18 @@ def create_app(config=None):
             audit(db, 'Redefinição de senha solicitada', details={'user_id': user['id']})
         return jsonify(path='/login#invite=' + token, expires_in=3600)
 
+    @app.post('/api/team/name')
+    def rename_user():
+        admin()
+        d=data()
+        name=text(d.get('name',''),121)
+        if not name or len(name)>120:
+            raise Problem('Informe um nome com até 120 caracteres.')
+        with database(app) as db:
+            db.execute('BEGIN IMMEDIATE')
+            person=rename_team_account(db,text(d.get('id',''),120),name,g.user['name'],g.user['id'])
+        return jsonify(ok=True,user=user_public(person))
+
     @app.get('/api/workspace')
     def lightweight_workspace():
         with database(app) as db:
@@ -988,6 +1030,7 @@ def create_app(config=None):
                 raise Problem('Configure as credenciais de envio antes de ativar o atendimento automático.')
             config = {'enabled':enabled,'assignment_mode':mode,'regional_owners':{p:owners.get(p,'') for p in ('chai','grasi','maria')}}
             db.execute("INSERT INTO crm_settings VALUES('qualification',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(config),))
+            repair_maria_display_name(db)
             if not enabled:
                 for c in db.execute("SELECT id FROM contacts WHERE qualification_state IN ('waiting_profile','waiting_city','waiting_label')").fetchall():
                     handover(db, c['id'], audit, 'Atendimento automático desativado')
