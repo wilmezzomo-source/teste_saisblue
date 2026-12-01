@@ -118,12 +118,21 @@ def reminder_text(profile, pending_city, pending_state, attempt, final=False):
 
 def settings(db):
     row = db.execute("SELECT value FROM crm_settings WHERE key='qualification'").fetchone()
-    return json.loads(row['value']) if row else {'enabled': False, 'assignment_mode': 'regional', 'regional_owners': {'chai':'','grasi':''}}
+    config=json.loads(row['value']) if row else {'enabled': False, 'assignment_mode': 'regional', 'regional_owners': {'chai':'','grasi':''}}
+    owners=config.setdefault('regional_owners',{})
+    if 'maria' not in owners:
+        # Existing installations already map Chai/Grasi by ID. Resolve the newly
+        # registered Maria only when there is one eligible account, never guess
+        # between namesakes. The first successful assignment pins this ID.
+        people=[p for p in db.execute("SELECT id,name FROM users WHERE active=1 AND role='member'")
+                if normalize(p['name']).split()[:1]==['maria'] and p['id'] not in (owners.get('chai'),owners.get('grasi'))]
+        owners['maria']=people[0]['id'] if len(people)==1 else ''
+    return config
 
 
 def routing_group(profile, state):
     if profile==LABEL_PROFILE:return 'willian'
-    return 'chai' if profile=='Lojista' or (profile=='Revenda' and state in ('RS','SC','PR')) else 'grasi'
+    return 'chai' if profile in ('Lojista','Revenda') else 'consumers'
 
 
 def cancel_pending(db, cid):
@@ -396,15 +405,38 @@ def process_answer(db, cid, incoming_id, body, created, audit):
 
 
 def assign_qualified(db, cid, previous_owner, config, profile, city, audit):
+    current=db.execute('SELECT owner_id,owner,ad_origin,manual_origin,deleted_at FROM contacts WHERE id=?',(cid,)).fetchone()
+    if not current or current['owner_id'] or current['owner']!='Sem responsável' or not current['ad_origin'] or current['manual_origin'] or current['deleted_at']:
+        return None
+    consumer=False
     if profile==LABEL_PROFILE:
         person=primary_administrator(db)
     elif config['assignment_mode']!='regional':
         return None
     else:
         group=routing_group(profile,city['state'])
-        person=db.execute('SELECT id,name FROM users WHERE id=? AND active=1',(config.get('regional_owners',{}).get(group,''),)).fetchone()
+        owners=config.get('regional_owners',{})
+        consumer=group=='consumers'
+        if consumer:
+            turn=db.execute("SELECT value FROM crm_settings WHERE key='qualification_consumer_turn'").fetchone()
+            group='maria' if turn and turn['value']=='maria' else 'grasi'
+            ids=(owners.get('grasi',''),owners.get('maria',''))
+            ready=len(set(ids))==2 and all(ids) and db.execute('SELECT COUNT(*) FROM users WHERE id IN (?,?) AND active=1',ids).fetchone()[0]==2
+            person=db.execute('SELECT id,name FROM users WHERE id=? AND active=1',(owners.get(group,''),)).fetchone() if ready else None
+        else:
+            person=db.execute('SELECT id,name FROM users WHERE id=? AND active=1',(owners.get(group,''),)).fetchone()
     if person:
         db.execute('UPDATE contacts SET owner=?,owner_id=? WHERE id=?',(person['name'],person['id'],cid))
+        if consumer:
+            # The webhook/worker holds BEGIN IMMEDIATE: assigning the lead and
+            # advancing the turn commit together, including concurrent arrivals.
+            db.execute("INSERT INTO crm_settings VALUES('qualification_consumer_turn',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",('maria' if group=='grasi' else 'grasi',))
+        saved=db.execute("SELECT value FROM crm_settings WHERE key='qualification'").fetchone()
+        if saved and config.get('regional_owners',{}).get('maria'):
+            stored=json.loads(saved['value'])
+            if 'maria' not in stored.get('regional_owners',{}):
+                stored.setdefault('regional_owners',{})['maria']=config['regional_owners']['maria']
+                db.execute("UPDATE crm_settings SET value=? WHERE key='qualification'",(json.dumps(stored),))
         notify_assigned(db,cid,previous_owner)
         audit(db,'Responsável atribuído',cid,{'responsável':person['name'],'perfil':profile,'uf':city['state']},actor='Assistente Sais Blue')
     else:

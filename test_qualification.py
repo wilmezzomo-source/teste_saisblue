@@ -25,7 +25,7 @@ class QualificationTest(unittest.TestCase):
                                'META_SENDER':sender,'ALLOW_SIMULATION':False,'SECURE_COOKIE':False})
         with database(self.app) as db:
             hashed = password('fixture-password-123')
-            for uid, name, role in [('admin','Willian','admin'),('chai','Chai','member'),('grasi','Grasi','member')]:
+            for uid, name, role in [('admin','Willian','admin'),('chai','Chai','member'),('grasi','Grasi','member'),('maria','Maria','member')]:
                 db.execute('INSERT INTO users VALUES(?,?,?,?,?,1,?)',(uid,uid+'@example.test',name,hashed,role,time.time()))
         self.client = self.app.test_client()
         self.csrf = self.client.post('/api/login',json={'email':'admin@example.test','password':'fixture-password-123'}).json['csrf']
@@ -154,7 +154,7 @@ class QualificationTest(unittest.TestCase):
                 self.receive(profile,number=number); self.drain()
                 self.receive(city+'/'+state,number=number); self.drain()
                 c=self.contact(number)
-                expected='Chai' if profile=='Lojista' or (profile=='Revenda' and state in ('RS','SC','PR')) else 'Grasi'
+                expected='Chai' if profile in ('Lojista','Revenda') else ('Grasi' if i%2==0 else 'Maria')
                 self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner']),(profile,city,state,expected))
                 self.assertEqual(c['owner_id'],expected.lower())
                 self.assertFalse(c['location_pending'])
@@ -455,12 +455,12 @@ class QualificationTest(unittest.TestCase):
         self.assertEqual(self.contact('5554999994444')['qualification_state'],'human')
 
 
-    def test_shopkeeper_rule_covers_every_state_and_other_profiles_keep_regional_rule(self):
+    def test_shopkeepers_and_resellers_cover_every_state_and_consumers_use_rotation(self):
         from qualification import STATE_NAMES
         for state in STATE_NAMES:
             self.assertEqual(routing_group('Lojista',state),'chai')
-            self.assertEqual(routing_group('Revenda',state),'chai' if state in ('RS','SC','PR') else 'grasi')
-            self.assertEqual(routing_group('Consumidor Final',state),'grasi')
+            self.assertEqual(routing_group('Revenda',state),'chai')
+            self.assertEqual(routing_group('Consumidor Final',state),'consumers')
 
     def test_production_worker_wakes_for_a_new_message_before_next_maintenance(self):
         self.enable();self.app.config['TESTING']=False
@@ -517,7 +517,7 @@ class QualificationTest(unittest.TestCase):
         self.receive('2');self.drain()
         self.receive('Cidade Ocidental Goiás');self.drain()
         c=self.contact()
-        self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id'],c['stage']),('Revenda','Cidade Ocidental','GO','grasi','Novo contato'))
+        self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id'],c['stage']),('Revenda','Cidade Ocidental','GO','chai','Novo contato'))
         count=len(self.sent)
         self.receive('Ocidental Goiás');self.drain()
         self.assertEqual(len(self.sent),count)
@@ -598,7 +598,7 @@ class QualificationTest(unittest.TestCase):
         count=len(self.sent)
         self.drain()
         c=self.contact()
-        self.assertEqual((c['qualification_state'],c['city'],c['state'],c['owner_id']),('completed','Cidade Ocidental','GO','grasi'))
+        self.assertEqual((c['qualification_state'],c['city'],c['state'],c['owner_id']),('completed','Cidade Ocidental','GO','chai'))
         self.assertEqual(c['stage'],'Novo contato')
         self.assertEqual(len(self.sent),count)
         self.assertEqual(self.progress()['next_due'],0)

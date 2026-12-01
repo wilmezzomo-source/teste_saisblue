@@ -44,7 +44,7 @@ class ContextualQualificationTest(unittest.TestCase):
         self.enable()
         for i,(body,profile,city,state,owner) in enumerate((
             ('Bom dia! As peças são para meu uso, moro em Guaporé RS.','Consumidor Final','Guaporé','RS','grasi'),
-            ('Quero começar a revender, sou de Cidade Ocidental Goiás.','Revenda','Cidade Ocidental','GO','grasi'),
+            ('Quero começar a revender, sou de Cidade Ocidental Goiás.','Revenda','Cidade Ocidental','GO','chai'),
             ('Sou lojista, minha cidade é Florianópolis SC.','Lojista','Florianópolis','SC','chai'),
         )):
             number='555499999'+str(2000+i)

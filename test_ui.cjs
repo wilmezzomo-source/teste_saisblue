@@ -34,6 +34,7 @@ app.config['META_SENDER']=fake_sender
 app.config['ACCESS_URL']=''
 with database(app) as db:
  db.execute('INSERT INTO users VALUES(?,?,?,?,?,1,?)',('admin-test','admin@example.test','Admin de demonstração',password(os.environ['TEST_PASSWORD']),'admin',time.time()))
+ db.execute('INSERT INTO users VALUES(?,?,?,?,?,1,?)',('maria-test','maria@example.test','Maria',password(os.environ['TEST_PASSWORD']),'member',time.time()))
 start_automation_worker(app)
 serve(app,host='127.0.0.1',port=3001,threads=4)
 `,
@@ -86,7 +87,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   await member.goto(base + "/");
   await member.waitForURL(url=>url.pathname==="/login");
   await login(admin, "admin@example.test", secret);
-  await admin.locator("#release-version").filter({hasText:"2026.11.23.2"}).waitFor();
+  await admin.locator("#release-version").filter({hasText:"2026.12.01.1"}).waitFor();
   assert.equal(await admin.locator("#new-contact").isVisible(), true);
   const appManifest=await admin.evaluate(async()=>(await fetch('/manifest.webmanifest')).json());
   assert.equal(appManifest.display,'standalone');
@@ -363,8 +364,10 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   const seller=accounts.find(u=>u.email==='vendas@example.test');
   await admin.locator('#automation-form [name=chai]').selectOption('admin-test');
   await admin.locator('#automation-form [name=grasi]').selectOption(seller.id);
+  await admin.locator('#automation-form [name=maria]').selectOption('maria-test');
   await admin.getByRole('button',{name:'Salvar primeiro atendimento'}).click();
   await admin.getByRole('status').filter({hasText:'Primeiro atendimento salvo.'}).waitFor();
+  assert.equal(await admin.evaluate(()=>systemStatus.automation.regional_owners.maria),'maria-test');
   await admin.screenshot({path:__dirname+'/preview-automation.png',fullPage:true});
   let serial=0;
   async function whatsapp(body,ad=false,number='5554999997444',timestamp=Date.now()/1000) {
@@ -719,9 +722,9 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   // A personal-use answer already received hours earlier must not be asked
   // again when the customer supplies their city, even if automation was off.
   const savedRouting=await admin.evaluate(async()=>(await api('/api/status')).automation);
-  for(const [number,purpose,location,city,uf] of [
-    ['5537999997551','Prô meu uso','Cláudio Minas Gerais','Cláudio','MG'],
-    ['5543999997552','para uso','Apucarana/ Paraná','Apucarana','PR'],
+  for(const [number,purpose,location,city,uf,expectedOwner] of [
+    ['5537999997551','Prô meu uso','Cláudio Minas Gerais','Cláudio','MG',seller.id],
+    ['5543999997552','para uso','Apucarana/ Paraná','Apucarana','PR','maria-test'],
   ]) {
     await admin.evaluate(async a=>api('/api/automation',{...a,enabled:false}),savedRouting);
     await whatsapp(purpose,true,number,Date.now()/1000-5*3600);
@@ -736,7 +739,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
       await new Promise(resolve=>setTimeout(resolve,100));
     }
     assert.equal(consumer.lead_profile,'Consumidor Final');assert.equal(consumer.city,city);assert.equal(consumer.state,uf);
-    assert.equal(consumer.owner_id,seller.id);assert.equal(consumer.stage,'Novo contato');
+    assert.equal(consumer.owner_id,expectedOwner);assert.equal(consumer.stage,'Novo contato');
     assert.equal(consumer.messages.filter(m=>m.direction==='out').length,1);
     await whatsapp('para uso próprio',false,number);
     await whatsapp('A partir de qtas peças pra sair no valor de atacado',false,number);

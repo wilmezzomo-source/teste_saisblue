@@ -33,7 +33,7 @@ import workspace
 ROOT = Path(__file__).parent
 STAGES = ['Novo contato', 'Em atendimento', 'Negociação', 'Ganho', 'Perdido']
 SESSION_TTL = 12 * 3600
-RELEASE = '2026.11.23.2'
+RELEASE = '2026.12.01.1'
 
 
 class Problem(Exception):
@@ -973,15 +973,20 @@ def create_app(config=None):
         admin()
         d = data()
         enabled, mode, owners = d.get('enabled'), d.get('assignment_mode', 'regional'), d.get('regional_owners', {})
-        if not isinstance(enabled, bool) or mode not in ('manual', 'regional') or not isinstance(owners, dict) or any(not isinstance(owners.get(p,''),str) for p in ('chai','grasi')):
+        if not isinstance(enabled, bool) or mode not in ('manual', 'regional') or not isinstance(owners, dict) or any(not isinstance(owners.get(p,''),str) for p in ('chai','grasi','maria')):
             raise Problem('Configuração de qualificação inválida.')
         with database(app) as db:
             db.execute('BEGIN IMMEDIATE')
-            if enabled and mode == 'regional' and any(not db.execute('SELECT 1 FROM users WHERE id=? AND active=1', (owners.get(p,''),)).fetchone() for p in ('chai','grasi')):
-                raise Problem('Selecione as contas ativas de Chai e Grasi para a distribuição.')
+            owners=dict(owners)
+            if 'maria' not in owners:owners['maria']=qualification_settings(db)['regional_owners'].get('maria','')
+            if enabled and mode == 'regional':
+                if any(not db.execute('SELECT 1 FROM users WHERE id=? AND active=1', (owners.get(p,''),)).fetchone() for p in ('chai','grasi','maria')):
+                    raise Problem('Selecione as contas ativas de Chai, Grasi e Maria para a distribuição.')
+                if owners['grasi']==owners['maria']:
+                    raise Problem('Grasi e Maria precisam ser contas diferentes para alternar os consumidores finais.')
             if enabled and not (app.config['META_ACCESS_TOKEN'] and app.config['META_PHONE_NUMBER_ID']):
                 raise Problem('Configure as credenciais de envio antes de ativar o atendimento automático.')
-            config = {'enabled':enabled,'assignment_mode':mode,'regional_owners':{p:owners.get(p,'') for p in ('chai','grasi')}}
+            config = {'enabled':enabled,'assignment_mode':mode,'regional_owners':{p:owners.get(p,'') for p in ('chai','grasi','maria')}}
             db.execute("INSERT INTO crm_settings VALUES('qualification',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(config),))
             if not enabled:
                 for c in db.execute("SELECT id FROM contacts WHERE qualification_state IN ('waiting_profile','waiting_city','waiting_label')").fetchall():
