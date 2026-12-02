@@ -3,6 +3,7 @@ let workspaceState=null,workspaceKey='',workspaceETag='',workspaceFlight=null,wo
 let workspacePages={},workspacePage=0,workspaceBase='',detailData=null,callData=null,detailRequest=0,callRequest=0;
 function workspaceParams() {
   const params=new URLSearchParams({view,profile:profileFilter,owner:ownerFilter,date:callDateFilter,from:dateFrom,to:dateTo,q:query,queue:followupFilter,state:mapState,filter_stage:['contacts','map'].includes(view)?stageFilter:''});
+  params.set('sales_period',salesPeriod);params.set('sales_from',salesFrom);params.set('sales_to',salesTo);
   const base=params.toString();
   if(base!==workspaceBase){workspacePages={};workspacePage=0;workspaceBase=base;}
   params.set('pages',JSON.stringify(workspacePages));params.set('page',workspacePage);

@@ -1,5 +1,7 @@
 # Etapa no Mapa e em Contatos — 2026.11.23.2
 
+**Atualização 2026.12.02.1:** o último retorno sem venda agora pode encerrar automaticamente como Perdido, as caixinhas podem ser desmarcadas, e Perdidos ficam fora do Mapa. Vendas têm um período próprio. Consulte as regras atuais em [DATAS-VENDAS-E-RETORNOS.md](DATAS-VENDAS-E-RETORNOS.md).
+
 Abra **Mapa** ou **Contatos** e use **Todas as etapas**, no topo junto de perfil, responsável e data. Escolha Novo contato, Em atendimento, Negociação, Ganho ou Perdido. Para remover o filtro, volte a Todas as etapas.
 
 A seleção é mantida ao alternar entre Mapa e Contatos. O filtro não é aplicado de forma oculta nas demais abas: o funil e Retornos continuam usando seus próprios controles. No Mapa, o seletor antigo da barra interna foi substituído pelo controle do topo, evitando duas seleções conflitantes.

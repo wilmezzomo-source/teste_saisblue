@@ -5,6 +5,7 @@ import math
 from datetime import timedelta
 
 import followups
+import sales
 from locations import CITY_BY_ID
 
 STAGES=('Novo contato','Em atendimento','Negociação','Ganho','Perdido')
@@ -62,7 +63,7 @@ def init(db,revision):
     ''')
     # Tiny triggers invalidate only the affected contact and access scopes.
     # They use built-in SQLite operations, including for older Windows tools.
-    for table in ('contacts','messages','audit','followups','qualification_progress'):
+    for table in ('contacts','messages','audit','followups','qualification_progress','sales'):
         for operation in ('INSERT','UPDATE','DELETE'):
             ref='OLD' if operation=='DELETE' else 'NEW'
             cid=f'{ref}.id' if table=='contacts' else f'{ref}.contact_id'
@@ -116,8 +117,8 @@ def serialized(row,current=None):
     c=json.loads(row['summary']);f=json.loads(row['followup']);today=followups.local_day(followups.clock() if current is None else current)
     if f['due_at']:
         f['overdue_days']=max(0,(today-followups.local_day(f['due_at'])).days);f['overdue']=f['overdue_days']>0
-    if f['queue']=='customer' and f['last_purchase_on']:
-        elapsed=(today-followups.day(f['last_purchase_on'])).days;n=f['cycle_days']
+    if f['queue']=='customer' and (f.get('purchase_reference_on') or f['last_purchase_on']):
+        elapsed=(today-followups.day(f.get('purchase_reference_on') or f['last_purchase_on'])).days;n=f['cycle_days']
         band=next((label for boundary,label in ((n,'No ciclo'),(math.ceil(n*1.5),'Atenção'),(n*2,'Risco'),(n*3,'Inativo')) if elapsed<=boundary),'Dormente')
         f.update(purchase_band=band,purchase_age=elapsed,label=f'{band} · {elapsed} dias desde a compra')
     c['followup']=f
@@ -131,6 +132,7 @@ def integer(value,default=0,maximum=1000000):
 
 def conditions(user,args,*,date=True,search=False):
     sql=['c.deleted_at=0'];values=[]
+    if args.get('view')=='map' or args.get('exclude_lost')=='1':sql.append("c.stage<>'Perdido'")
     if user['role']!='admin':sql.append('c.owner_id=?');values.append(user['id'])
     profile=args.get('profile','')
     if profile:sql.append('c.lead_profile=?');values.append('' if profile=='__pending__' else profile)
@@ -185,6 +187,7 @@ def stats(db,user,args):
         queue,params=queue_condition(key)
         expressions.append('COALESCE(SUM(CASE WHEN '+queue+' THEN 1 ELSE 0 END),0) AS "'+key+'"');queue_values.extend(params)
     row['queues']=dict(db.execute('SELECT '+','.join(expressions)+FROM+base,(*queue_values,*base_values)).fetchone())
+    row['sales']=sales.summary(db,user,args)
     return row
 
 

@@ -30,6 +30,8 @@ def init(db):
     if 'response_rowid' not in columns:
         db.execute('ALTER TABLE followups ADD COLUMN response_rowid INTEGER NOT NULL DEFAULT 0')
         db.execute("UPDATE followups SET response_rowid=COALESCE((SELECT MAX(m.rowid) FROM messages m WHERE m.contact_id=followups.contact_id AND m.direction='in' AND m.channel='meta' AND m.created<=followups.response_baseline),0)")
+    for key,declaration in (('sequence_lost_stage',"TEXT NOT NULL DEFAULT ''"),('sequence_lost_revision','INTEGER NOT NULL DEFAULT -1'),('sequence_lost_note',"TEXT NOT NULL DEFAULT ''"),('sequence_lost_step',"TEXT NOT NULL DEFAULT ''"),('step_origin',"TEXT NOT NULL DEFAULT ''")):
+        if key not in columns:db.execute('ALTER TABLE followups ADD COLUMN '+key+' '+declaration)
 
 
 def day(value):
@@ -56,7 +58,8 @@ def load(db,cid):
     row=db.execute('SELECT * FROM followups WHERE contact_id=?',(cid,)).fetchone()
     return dict(row) if row else dict(contact_id=cid,version=0,mode='unset',last_conversation_on='',anchor_on='',
         next_on='',next_step='',review_on='',last_purchase_on='',cycle_days=30,progress='{}',
-        response_baseline=0,cycle=0,updated=0,updated_by='',start_step=0,response_rowid=0)
+        response_baseline=0,cycle=0,updated=0,updated_by='',start_step=0,response_rowid=0,
+        sequence_lost_stage='',sequence_lost_revision=-1,sequence_lost_note='',sequence_lost_step='',step_origin='')
 
 
 def latest_incoming(db,cid):
@@ -70,12 +73,15 @@ def incoming_rowid(db,cid):
 def snapshot(db,contact,current=None):
     current=clock() if current is None else current
     today=local_day(current);cid=contact['id'];f=load(db,cid)
+    f.pop('sequence_lost_note',None)  # Undo state stays in the DB, never in every card payload.
+    f.pop('step_origin',None)
     f['progress']=json.loads(f['progress'])
     f.update(queue='unscheduled',label='Definir próxima ação',due_on='',due_at=0,overdue=False,plan=[],
              review=False,crm_stage='Novo contato' if contact['stage']==PENDING_STAGE else contact['stage'],purchase_band='',
              last_attempt_on=max(f['progress'].values(),default=''),available_steps=['D'+str(n) for n in SEQUENCES.get(contact['lead_profile'],())])
     mode=f['mode']
     def schedule(queue,label,value,*,agreed=False,review=False):
+        if not agreed:value=working_day(day(value)).isoformat()
         f.update(queue=queue,label=label,due_on=value,due_at=due_at(value,agreed=agreed),review=review)
         f['overdue']=local_day(f['due_at'])<today
         f['overdue_days']=max(0,(today-local_day(f['due_at'])).days)
@@ -101,12 +107,16 @@ def snapshot(db,contact,current=None):
         schedule('active','Retorno combinado' if mode=='promised' else f['next_step'],f['next_on'],agreed=True)
         return f
     if mode=='customer':
-        if not f['last_purchase_on']:
+        import sales
+        f['registered_purchase_on']=sales.latest_purchase(db,cid)
+        reference=max(f['last_purchase_on'],f['registered_purchase_on'])
+        f['purchase_reference_on']=reference
+        if not reference:
             f.update(queue='customer',label='Informar data da última compra');return f
-        elapsed=(today-day(f['last_purchase_on'])).days;n=f['cycle_days']
+        elapsed=(today-day(reference)).days;n=f['cycle_days']
         band=next((label for boundary,label in ((n,'No ciclo'),(math.ceil(n*1.5),'Atenção'),(n*2,'Risco'),(n*3,'Inativo')) if elapsed<=boundary),'Dormente')
         f.update(purchase_band=band,purchase_age=elapsed,queue='customer',label=f'{band} · {elapsed} dias desde a compra')
-        schedule('customer',f['label'],(day(f['last_purchase_on'])+timedelta(days=n+1)).isoformat(),review=True)
+        schedule('customer',f['label'],(day(reference)+timedelta(days=n+1)).isoformat(),review=True)
         return f
     if incoming_rowid(db,cid)>f['response_rowid']:
         f.update(queue='conversation',label='Cliente respondeu · defina o próximo passo');return f
@@ -123,7 +133,7 @@ def snapshot(db,contact,current=None):
         delta=offset-latest if latest is not None and offset>latest else offset-start_step
         planned=f['progress'].get(key) or ('' if before_start else working_day(base+timedelta(days=delta)).isoformat())
         if offset==offsets[-1] and not f['progress'].get(key) and f['review_on']:
-            planned=f['review_on']
+            planned=working_day(day(f['review_on'])).isoformat()
         missed=not f['progress'].get(key) and latest is not None and offset<latest
         f['plan'].append(dict(key=key,on=planned,done_on=f['progress'].get(key,''),covered=False,missed=missed,before_start=before_start))
     last=f['plan'][-1]
@@ -143,20 +153,36 @@ def save(db,contact,data,actor,current=None):
     f=load(db,contact['id']);old=dict(f)
     if type(data.get('version')) is not int or data['version']!=f['version']:
         raise RuntimeError('O lembrete foi atualizado. Recarregue o card antes de salvar.')
+    if data.get('action')=='undo_step':
+        key=data.get('step');progress=json.loads(f['progress'])
+        if key not in progress:raise ValueError('Esta etapa não está marcada. Recarregue o acompanhamento.')
+        del progress[key];f['progress']=json.dumps(progress)
+        if f['sequence_lost_step']==key:
+            if contact['stage']=='Perdido' and contact['revision']==f['sequence_lost_revision']:
+                db.execute('UPDATE contacts SET stage=?,note=?,updated=?,revision=revision+1 WHERE id=?',
+                           (f['sequence_lost_stage'],f['sequence_lost_note'],current,contact['id']))
+            f.update(sequence_lost_stage='',sequence_lost_revision=-1,sequence_lost_note='',sequence_lost_step='')
+        if not progress and f['mode']=='awaiting' and f['step_origin']:
+            f.update(json.loads(f['step_origin']));f['step_origin']=''
+        return persist(db,f,actor,current)
     if data.get('action')=='record_step':
         keys=['D'+str(n) for n in SEQUENCES.get(contact['lead_profile'],())];key=data.get('step')
         if key not in keys:raise ValueError('Defina o perfil do cliente e selecione uma etapa da sequência.')
         state=snapshot(db,contact,current)
         if state['queue'] in ('blocked','closed','customer') or contact['stage']=='Ganho':
             raise ValueError('Este acompanhamento está encerrado ou bloqueado. Revise a situação antes de iniciar outra tentativa.')
+        if f['mode'] in ('promised','negotiation'):
+            raise ValueError('Há um retorno combinado ou uma negociação ativa. Preserve a data combinada ou reinicie a sequência nas opções de acompanhamento.')
         progress=json.loads(f['progress'])
         offset=int(key[1:]);latest=max((int(k[1:]) for k in progress if k in keys),default=-1)
         if offset<=latest:raise ValueError('Esta etapa já foi ultrapassada. Registre a etapa atual ou inicie uma nova tentativa.')
         if not f['anchor_on']:
+            f['step_origin']=json.dumps({k:f[k] for k in ('mode','anchor_on','start_step','last_conversation_on','next_on','next_step','review_on','response_baseline','response_rowid','cycle')})
             f.update(anchor_on=local_day(current).isoformat(),start_step=offset,cycle=f['cycle']+1)
         progress[key]=local_day(current).isoformat()
         f.update(mode='awaiting',progress=json.dumps(progress),next_on='',next_step='',
                  response_baseline=latest_incoming(db,contact['id']),response_rowid=incoming_rowid(db,contact['id']))
+        finish_without_sale(db,contact,f,key,current,protected=state['queue']=='conversation')
         return persist(db,f,actor,current)
     mode=data.get('mode',f['mode'])
     if mode=='unset' and 'mode' not in data and data.get('last_conversation_on'):
@@ -185,7 +211,7 @@ def save(db,contact,data,actor,current=None):
     if mode=='negotiation' and not f['next_step']:raise ValueError('Descreva o próximo passo da negociação.')
     restart=mode=='awaiting' and (old['mode']!='awaiting' or old['last_conversation_on']!=f['last_conversation_on'] or data.get('restart') is True)
     if restart:
-        f.update(anchor_on=local_day(current).isoformat() if data.get('restart') is True else f['last_conversation_on'],start_step=0,progress='{}',response_baseline=latest_incoming(db,contact['id']),response_rowid=incoming_rowid(db,contact['id']),cycle=old['cycle']+1)
+        f.update(anchor_on=local_day(current).isoformat() if data.get('restart') is True else f['last_conversation_on'],start_step=0,progress='{}',step_origin='',response_baseline=latest_incoming(db,contact['id']),response_rowid=incoming_rowid(db,contact['id']),cycle=old['cycle']+1)
     if mode=='awaiting' and not SEQUENCES.get(contact['lead_profile']):raise ValueError('Defina Lojista, Revenda ou Consumidor Final para usar a sequência.')
     f['mode']=mode
     if data.get('complete'):
@@ -194,7 +220,19 @@ def save(db,contact,data,actor,current=None):
         if old['mode']!='awaiting' or restart or state['queue']!='active' or key!=state.get('next_key') or day(state['due_on'])>local_day(current):
             raise ValueError('Marque somente a tentativa atual, na data prevista. Se o cliente respondeu, defina o próximo passo.')
         progress=json.loads(f['progress']);progress[key]=local_day(current).isoformat();f['progress']=json.dumps(progress)
+        finish_without_sale(db,contact,f,key,current)
     return persist(db,f,actor,current)
+
+
+def finish_without_sale(db,contact,f,key,current,protected=False):
+    offsets=SEQUENCES.get(contact['lead_profile'],())
+    if protected or not offsets or key!='D'+str(offsets[-1]) or contact['stage'] in ('Ganho','Perdido') or f['mode']!='awaiting':return
+    reason='Sem venda após último retorno '+key+'.'
+    note=(contact['note']+'\n' if contact['note'] else '')+reason
+    if len(note)>20000:note=contact['note']
+    db.execute("UPDATE contacts SET stage='Perdido',note=?,updated=?,revision=revision+1 WHERE id=?",(note,current,contact['id']))
+    f.update(sequence_lost_stage=contact['stage'],sequence_lost_revision=contact['revision']+1,
+             sequence_lost_note=contact['note'],sequence_lost_step=key)
 
 
 def persist(db,f,actor,current):

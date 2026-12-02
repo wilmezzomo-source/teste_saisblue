@@ -28,12 +28,13 @@ from web_push import public_key as push_public_key, validate_subscription
 from qualification import PROFILES, ACTIVE_STEPS, is_ad_referral, settings as qualification_settings, process_answer, process_outbox, handover
 from phone_numbers import manual_phone, phone_identity, legacy_brazil_variants
 import followups
+import sales
 import workspace
 
 ROOT = Path(__file__).parent
 STAGES = ['Novo contato', 'Em atendimento', 'Negociação', 'Ganho', 'Perdido']
 SESSION_TTL = 12 * 3600
-RELEASE = '2026.12.01.2'
+RELEASE = '2026.12.02.1'
 
 
 class Problem(Exception):
@@ -198,6 +199,7 @@ def init_db(app):
             db.execute('INSERT INTO audit(contact_id,actor,action,details,created) VALUES(?,?,?,?,?)',
                        (row['id'],'Sistema','Coluna de qualificação pendente removida',json.dumps({'antes':'Qualificação pendente','depois':'Novo contato'},ensure_ascii=False),now()))
         followups.init(db)
+        sales.init(db)
         for row in db.execute('SELECT id,referral FROM contacts WHERE ad_origin=0 AND referral IS NOT NULL').fetchall():
             try:
                 referred = is_ad_referral(json.loads(row['referral']))
@@ -464,7 +466,7 @@ def create_app(config=None):
 
     @app.get('/<name>')
     def asset(name):
-        if name not in ('style.css', 'app.js', 'auth.js', 'notifications.js', 'pwa.js', 'followups.js', 'workspace.js'):
+        if name not in ('style.css', 'app.js', 'auth.js', 'notifications.js', 'pwa.js', 'followups.js', 'workspace.js','sales.js'):
             raise Problem('Página não encontrada.', 404)
         return send_from_directory(ROOT / 'public', name)
 
@@ -724,10 +726,53 @@ def create_app(config=None):
                 result=followups.save(db,dict(c),d,g.user['id'])
             except RuntimeError as exc:raise Problem(str(exc),409) from None
             except ValueError as exc:raise Problem(str(exc),400) from None
+            fresh=accessible_contact(db,c['id'])
             audit(db,'Acompanhamento interno atualizado',c['id'],{'situação':result['mode'],'última_conversa':result['last_conversation_on'],
-                  'próxima_data':result['next_on'],'próximo_passo':result['next_step'],'tentativas':json.loads(result['progress'])})
-            result=followups.snapshot(db,dict(c))
-        return jsonify(ok=True,followup=result)
+                  'próxima_data':result['next_on'],'próximo_passo':result['next_step'],'tentativas':json.loads(result['progress']),
+                  'ação':d.get('action','salvar'),'etapa_antes':c['stage'],'etapa_depois':fresh['stage']})
+            result=followups.snapshot(db,dict(fresh))
+        return jsonify(ok=True,followup=result,stage=fresh['stage'],revision=fresh['revision'],note=fresh['note'])
+
+    def customer_after_sale(db,cid):
+        f=followups.load(db,cid)
+        if f['mode'] in ('promised','negotiation','blocked','closed'):return
+        if f['mode']!='customer':
+            f['mode']='customer';followups.persist(db,f,g.user['id'],followups.clock())
+
+    @app.get('/api/sales')
+    def sale_history():
+        with database(app) as db:
+            c=accessible_contact(db,request.args.get('contact_id'))
+            try:result=sales.history(db,c['id'],request.args.get('page',0))
+            except ValueError as exc:raise Problem(str(exc)) from None
+        return jsonify(**result)
+
+    @app.post('/api/sales')
+    def save_sale():
+        d=data()
+        with database(app) as db:
+            db.execute('BEGIN IMMEDIATE');c=accessible_contact(db,d.get('id'))
+            try:
+                if d.get('sale_id'):
+                    saved=sales.change(db,c['id'],d['sale_id'],d.get('version'),d)
+                    if c['stage']=='Ganho':customer_after_sale(db,c['id'])
+                    action='Venda corrigida' if d.get('action','edit')=='edit' else 'Situação da venda alterada'
+                else:
+                    key=d.get('request_id','')
+                    if not isinstance(key,str) or not re.fullmatch(r'[a-zA-Z0-9-]{16,100}',key):raise ValueError('Identificador da venda inválido. Recarregue a ficha.')
+                    prior=db.execute('SELECT id FROM sales WHERE request_key=? AND contact_id=?',(key,c['id'])).fetchone()
+                    if not prior and (type(d.get('revision')) is not int or d['revision']!=c['revision']):
+                        raise RuntimeError('O card mudou. Recarregue antes de registrar a venda.')
+                    saved=sales.record(db,c['id'],d.get('value'),d.get('sold_on'),key,g.user['id'],note=d.get('note',''))
+                    if prior:return jsonify(ok=True,sale=sales.public(saved),revision=c['revision'])
+                    db.execute("UPDATE contacts SET stage='Ganho',value=?,updated=?,revision=revision+1 WHERE id=?",(saved['amount_cents']/100,now(),c['id']))
+                    if c['qualification_state'] in ACTIVE_STEPS:handover(db,c['id'],audit,'Venda registrada pela equipe')
+                    customer_after_sale(db,c['id']);action='Venda registrada'
+            except ValueError as exc:raise Problem(str(exc)) from None
+            except RuntimeError as exc:raise Problem(str(exc),409) from None
+            audit(db,action,c['id'],{'venda':saved['id'],'data':saved['sold_on'],'valor':saved['amount_cents']/100,'situação':saved['state']})
+            fresh=accessible_contact(db,c['id'])
+        return jsonify(ok=True,sale=sales.public(saved),revision=fresh['revision'])
 
     @app.get('/api/trash')
     def trash():
@@ -902,6 +947,10 @@ def create_app(config=None):
                           VALUES(?,?,?,?,?,?,'Manual',?,?,?,?,?,?,?,1,?,'human',?,'international')''',
                        (cid,name,number,stage,value,owner,note,now(),now(),place['city_id'],place['city'],place['state'],instagram,profile,owner_id))
             audit(db, 'Oportunidade criada manualmente', cid, {'origem':'Manual','perfil':profile,'responsável':owner})
+            if stage=='Ganho':
+                try:sales.record(db,cid,value,d.get('sold_on') or followups.local_day(followups.clock()).isoformat(),'create:'+cid,g.user['id'],origin='stage')
+                except ValueError as exc:raise Problem(str(exc)) from None
+                customer_after_sale(db,cid)
             notify_created(db,cid,g.user['id'])
         return jsonify(ok=True, id=cid), 201
 
@@ -957,6 +1006,11 @@ def create_app(config=None):
                 patch['owner_id'], patch['owner'] = selected_owner(db, patch, row['owner_id'])
             assignments = ','.join(key + '=?' for key in patch)
             db.execute(f'UPDATE contacts SET {assignments},updated=?,revision=revision+1 WHERE id=?', (*patch.values(), now(), row['id']))
+            if patch.get('stage')=='Ganho' and row['stage']!='Ganho':
+                try:sales.record(db,row['id'],patch.get('value',row['value']),d.get('sold_on') or followups.local_day(followups.clock()).isoformat(),
+                                 'stage:'+row['id']+':'+str(row['revision']+1),g.user['id'],origin='stage')
+                except ValueError as exc:raise Problem(str(exc)) from None
+                customer_after_sale(db,row['id'])
             if 'owner_id' in patch:
                 notify_assigned(db,row['id'],row['owner_id'],g.user['id'])
             manual_change=any(key!='name' and row[key]!=value for key,value in patch.items())

@@ -155,6 +155,18 @@ class WorkspaceTest(unittest.TestCase):
         mapped=self.get(view='map',**combined).json
         self.assertEqual((mapped['map_total'],mapped['pending_total'],mapped['stats']['total']),(0,1,1))
 
+    def test_map_hides_lost_located_pending_and_popup_contacts(self):
+        self.bulk(3)
+        with server.database(self.app) as db:
+            db.execute("UPDATE contacts SET stage='Perdido' WHERE id IN ('bulk-1','bulk-2')")
+            db.execute("UPDATE contacts SET city_id='4309407',city='Guaporé',state='RS' WHERE id IN ('bulk-1','bulk-3')")
+        mapped=self.get('grasi',view='map').json
+        self.assertEqual((mapped['map_total'],mapped['pending_total'],mapped['stats']['total']),(1,0,1))
+        self.assertEqual(self.get('grasi',view='map',filter_stage='Perdido').json['map_total'],0)
+        popup=self.get('grasi',view='contacts',city='4309407',exclude_lost='1').json
+        self.assertEqual([r['id'] for r in popup['contacts']],['bulk-3'])
+        self.assertEqual(self.get('grasi',view='contacts',filter_stage='Perdido').json['pages']['list']['total'],2)
+
     def test_activity_counts_follow_insert_edit_move_and_delete_without_rescanning_history(self):
         first=self.create('grasi');second=self.create('chai')
         with server.database(self.app) as db:

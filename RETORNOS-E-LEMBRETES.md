@@ -1,5 +1,7 @@
 # Sino, chamadas e atendimentos — 2026.11.19.1
 
+**Atualização 2026.12.02.1:** o último retorno sem venda agora pode encerrar automaticamente como Perdido, as caixinhas podem ser desmarcadas, e Perdidos ficam fora do Mapa. Vendas têm um período próprio. Consulte as regras atuais em [DATAS-VENDAS-E-RETORNOS.md](DATAS-VENDAS-E-RETORNOS.md).
+
 Cada card mostra um **sino com a próxima chamada**. A equipe pode trabalhar direto no funil ou abrir **Retornos** para consultar as pessoas que precisa chamar.
 
 ## Marcar o atendimento e calcular a próxima chamada

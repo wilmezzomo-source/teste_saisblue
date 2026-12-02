@@ -87,7 +87,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   await member.goto(base + "/");
   await member.waitForURL(url=>url.pathname==="/login");
   await login(admin, "admin@example.test", secret);
-  await admin.locator("#release-version").filter({hasText:"2026.12.01.2"}).waitFor();
+  await admin.locator("#release-version").filter({hasText:"2026.12.02.1"}).waitFor();
   assert.equal(await admin.locator("#new-contact").isVisible(), true);
   const appManifest=await admin.evaluate(async()=>(await fetch('/manifest.webmanifest')).json());
   assert.equal(appManifest.display,'standalone');
@@ -839,6 +839,12 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   await admin.locator('#owner-filter').selectOption('');await admin.locator('#profile-filter').selectOption('');await admin.locator('#clear-dates').click();
   await admin.evaluate(async()=>load()); // Server-side filters and pagination are asynchronous.
   // Completing a task preserves an unfinished edit in the lead's main form.
+  // A promised date is protected until the attendant explicitly restarts the cadence.
+  await member.evaluate(async id=>{
+    const c=(await api('/api/contacts')).contacts.find(c=>c.id===id);
+    let saved=await api('/api/followups',{id,version:c.followup.version,mode:'awaiting',last_conversation_on:followupToday(),restart:true});
+    await api('/api/followups',{id,version:saved.followup.version,action:'record_step',step:'D3'});
+  },agendaId);
   await member.locator('[data-view=pipeline]').click();
   await member.evaluate(async()=>load()); // Server-side filters and pagination are asynchronous.
   await agendaCard.locator('.card-top').click();
@@ -873,28 +879,21 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
     path: __dirname + "/preview-mobile.png",
     fullPage: true,
   });
-  // Consumers get an explicit D15 reminder, then a manual result decision.
+  // Final attempts close as lost; unchecking restores an untouched automatic closure.
   const finalId=await admin.evaluate(async owner=>(await api('/api/contacts',{name:'Consumidora retorno final',phone:'5554999999667',city_id:'4309407',lead_profile:'Consumidor Final',owner_id:owner})).id,seller.id);
   await member.evaluate(async()=>load());
   const finalCard=member.locator(`.card[data-contact="${finalId}"]`);
   await finalCard.locator('[data-quick-step=D7]').check();
   await finalCard.locator('.call-bell.planned').filter({hasText:'D15'}).waitFor();
   await finalCard.locator('[data-quick-step=D15]').check();
-  await finalCard.locator('.call-bell.review').filter({hasText:'Avaliar resultado'}).waitFor();
-  await member.locator('[data-view=followups]').click();
-  await member.evaluate(async()=>load()); // Server-side filters and pagination are asynchronous.
-  await member.locator('#more-followup-queues').selectOption('decision');
-  await member.evaluate(async()=>load()); // Server-side filters and pagination are asynchronous.
-  await member.locator(`.followup-item[data-contact="${finalId}"] .followup-person`).click();
-  assert.equal(await member.locator('#detail-form [name=stage]').inputValue(),'Novo contato');
-  await member.locator('#detail-form [name=stage]').selectOption('Perdido');
-  const savedFinal=member.waitForResponse(r=>r.url().endsWith('/api/update') && r.request().method()==='POST');
-  await member.getByRole('button',{name:'Salvar oportunidade',exact:true}).click();
-  assert.equal((await savedFinal).status(),200);
-  await member.getByRole('status').filter({hasText:'Oportunidade atualizada.'}).waitFor();
-  await member.locator('#close-detail').click();
-  await member.locator('#more-followup-queues').selectOption('closed');
-  await member.evaluate(async()=>load()); // Server-side filters and pagination are asynchronous.
+  await member.locator(`.column[data-stage="Perdido"] .card[data-contact="${finalId}"]`).waitFor();
+  await finalCard.locator('[data-quick-step=D15]').uncheck();
+  await member.locator(`.column[data-stage="Novo contato"] .card[data-contact="${finalId}"]`).waitFor();
+  await finalCard.locator('.call-bell').filter({hasText:'D15'}).waitFor();
+  await finalCard.locator('[data-quick-step=D15]').check();
+  await member.locator(`.column[data-stage="Perdido"] .card[data-contact="${finalId}"]`).waitFor();
+  await member.locator('[data-view=followups]').click();await member.evaluate(async()=>load());
+  await member.locator('#more-followup-queues').selectOption('closed');await member.evaluate(async()=>load());
   await member.locator(`.followup-item[data-contact="${finalId}"]`).waitFor();
   const finalRow=await member.evaluate(async id=>(await api('/api/contacts')).contacts.find(c=>c.id===id),finalId);
   assert.equal(finalRow.stage,'Perdido');assert.equal(finalRow.followup.queue,'closed');assert.equal(finalRow.messages.length,0);
@@ -949,11 +948,12 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   assert.equal(await admin.locator(`tr[data-contact="${finalId}"]`).count(),1);
   assert.equal(await admin.evaluate(()=>workspaceState.stats.total),1);
   await admin.locator('[data-view=map]').click();await admin.evaluate(async()=>load());
-  assert.equal(await admin.locator('#stage-filter').inputValue(),'Perdido');
-  assert.match(await admin.locator('#map-count').textContent(),/^1 lead\(s\) em 1 cidade/);
+  assert.equal(await admin.locator('#stage-filter').inputValue(),'');
+  assert.equal(await admin.locator('#stage-filter option[value=Perdido]').count(),0);
+  assert.equal(await admin.evaluate(()=>workspaceState.stats.stages.Perdido?.total||0),0);
   assert.equal(await admin.locator('#map-stage').count(),0);
   await admin.locator('#profile-filter').selectOption('Lojista');await admin.evaluate(async()=>load());
-  assert.match(await admin.locator('#map-count').textContent(),/^0 lead/);
+  assert.ok(await admin.evaluate(()=>workspaceState.map_total>=35));
   await admin.locator('#stage-filter').selectOption('Novo contato');await admin.evaluate(async()=>load());
   assert.ok(await admin.evaluate(()=>workspaceState.map_total>=35));
   await admin.locator('#profile-filter').selectOption('');await admin.evaluate(async()=>load());
@@ -973,6 +973,50 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
     ),
     false,
   );
+  // Sale dates are independent from call dates and several purchases keep one card.
+  await member.locator('#sales-period').selectOption('month');await member.evaluate(async()=>load());
+  const beforeSales=await member.evaluate(()=>workspaceState.stats.sales.value);
+  const salesId=await member.evaluate(async()=>(await api('/api/contacts',{name:'Compras sem duplicar cadastro',phone:'5554999999788',city_id:'4309407',lead_profile:'Revenda'})).id);
+  await member.evaluate(async id=>detail(id),salesId);
+  await member.getByRole('button',{name:'Registrar venda',exact:true}).waitFor();
+  const saleToday=await member.evaluate(()=>followupToday());
+  const previousSaleDay=await member.evaluate(()=>{const d=new Date(followupToday().slice(0,7)+'-01T12:00:00Z');d.setUTCDate(0);return d.toISOString().slice(0,10);});
+  async function registerUiSale(value,on) {
+    await member.getByRole('button',{name:'Registrar venda',exact:true}).click();
+    await member.locator('#sale-form [name=sale_value]').fill(String(value));
+    await member.locator('#sale-form [name=sale_on]').fill(on);
+    const saved=member.waitForResponse(r=>r.url().endsWith('/api/sales')&&r.request().method()==='POST');
+    await member.getByRole('button',{name:'Salvar venda',exact:true}).click();
+    assert.equal((await saved).status(),200);
+    await member.locator('#sale-dialog').waitFor({state:'hidden'});
+  }
+  await registerUiSale(500,previousSaleDay);
+  await member.waitForFunction(id=>document.querySelector('#sales-history')?.textContent.includes('500'),salesId);
+  await member.evaluate(async()=>load());assert.equal(await member.evaluate(()=>workspaceState.stats.sales.value),beforeSales);
+  await registerUiSale(200,saleToday);
+  await member.waitForFunction(expected=>workspaceState.stats.sales.value===expected,beforeSales+200);
+  assert.equal(await member.evaluate(async()=>(await api('/api/contacts')).contacts.filter(c=>c.phone==='5554999999788').length),1);
+  await member.locator('#sales-history tbody tr').filter({hasText:'500'}).getByRole('button',{name:'Corrigir venda',exact:true}).click();
+  await member.locator('#sale-form [name=sale_on]').fill(saleToday);
+  const corrected=member.waitForResponse(r=>r.url().endsWith('/api/sales')&&r.request().method()==='POST');
+  await member.getByRole('button',{name:'Salvar venda',exact:true}).click();assert.equal((await corrected).status(),200);
+  await member.waitForFunction(expected=>workspaceState.stats.sales.value===expected,beforeSales+700);
+  member.once('dialog',dialog=>dialog.accept());
+  await member.locator('#sales-history tbody tr').filter({hasText:'500'}).getByRole('button',{name:'Cancelar venda',exact:true}).click();
+  await member.waitForFunction(expected=>workspaceState.stats.sales.value===expected,beforeSales+200);
+  await member.locator('#sales-history tbody tr').filter({hasText:'500'}).getByRole('button',{name:'Restaurar',exact:true}).click();
+  await member.waitForFunction(expected=>workspaceState.stats.sales.value===expected,beforeSales+700);
+  assert.equal(await member.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await member.locator('#close-detail').click();
+  await member.locator('[data-view=reports]').click();await member.evaluate(async()=>load());
+  assert.equal(await member.locator('#date-filters').isHidden(),true);
+  await member.locator('#sales-period').selectOption('range');await member.evaluate(async()=>load());
+  await member.locator('#sales-from').fill(saleToday);await member.locator('#sales-to').fill(saleToday);await member.locator('#sales-to').blur();
+  await member.evaluate(async()=>load());
+  assert.equal(await member.evaluate(()=>workspaceState.stats.sales.start),saleToday);
+  assert.equal(await member.evaluate(()=>workspaceState.stats.sales.value),beforeSales+700);
+  await member.locator('#sales-period').selectOption('previous');await member.evaluate(async()=>load());
+  assert.equal(await member.evaluate(()=>workspaceState.stats.sales.value),0);
   await member.getByRole("button", { name: "Sair", exact: true }).click();
   await member.waitForURL(url=>url.pathname==="/login");
   await member.screenshot({
@@ -981,7 +1025,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   });
   assert.deepEqual(errors, []);
   console.log(
-    "UI OK: filtro de etapa em Mapa e Contatos, paginação, resumos condicionais, cards preservados, histórico e auditoria sob demanda, sino no card, D14/D30 e D7/D15 automáticos, decisão manual de Perdido, D3/D7 automáticos, atraso vermelho, filtros rápidos, rascunhos preservados, edição e movimento de cards sem cidade/UF, localização parcial e mapa, editar nome, avisos privados com som e sem perder rascunhos, WhatsApp, filtros combinados, exclusão e restauração, acesso restrito, anúncios, qualificação, distribuição, indicadores e mobile.",
+    "UI OK: vendas por data, correção/cancelamento/restauração, Mapa sem Perdidos, filtro de etapa em Contatos, paginação, resumos condicionais, cards preservados, histórico e auditoria sob demanda, sino no card, D14/D30 e D7/D15 automáticos, Perdido automático e desfazer caixinhas, D3/D7 automáticos, atraso vermelho, filtros rápidos, rascunhos preservados, edição e movimento de cards sem cidade/UF, localização parcial e mapa, editar nome, avisos privados com som e sem perder rascunhos, WhatsApp, filtros combinados, exclusão e restauração, acesso restrito, anúncios, qualificação, distribuição, indicadores e mobile.",
   );
 })()
   .catch((e) => {

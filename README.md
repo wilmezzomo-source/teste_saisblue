@@ -1,8 +1,10 @@
 # Sais Blue CRM — equipe e WhatsApp
 
-## Aplicativo único para atualizar — 2026.12.01.2
+## Aplicativo único para atualizar — 2026.12.02.1
 
-**Filtrar por etapa:** em **Mapa** e **Contatos**, o seletor Todas as etapas fica no topo, junto de perfil, responsável e próxima chamada. O filtro combina com os demais, considera todas as páginas e atualiza os totais; no mapa, também filtra contatos sem localização. Veja [FILTRO-POR-ETAPA.md](FILTRO-POR-ETAPA.md).
+**Retornos e vendas por data:** marque o atendimento realizado para calcular a próxima chamada pelo perfil; desmarque para corrigir um registro por engano. A última tentativa sem venda move o card para Perdido (D30 Lojista, D45 Revenda, D15 Consumidor), preservando negociação ativa e retorno combinado. Perdidos ficam fora do Mapa. O período de vendas é independente da próxima chamada e usa um histórico de compras dentro do mesmo cadastro. Veja [DATAS-VENDAS-E-RETORNOS.md](DATAS-VENDAS-E-RETORNOS.md).
+
+**Filtrar por etapa:** em **Mapa** e **Contatos**, o seletor Todas as etapas fica no topo, junto de perfil, responsável e próxima chamada. O filtro combina com os demais, considera todas as páginas e atualiza os totais; no mapa, também filtra contatos sem localização. Perdidos não aparecem no Mapa. Veja [FILTRO-POR-ETAPA.md](FILTRO-POR-ETAPA.md).
 
 **Desempenho:** o funil carrega 30 cards por coluna e o histórico é buscado ao abrir a ficha, em páginas de 100 mensagens. Atualizações sem mudanças não baixam cards nem refazem a tela; no funil, cards inalterados permanecem no lugar. Filtros e totais consideram toda a base autorizada. No teste com 5.000 contatos, a lista passou de 71 MB para cerca de 229 KB. Veja [DESEMPENHO-CRM.md](DESEMPENHO-CRM.md).
 
@@ -10,7 +12,7 @@
 
 **Distribuição:** todo Lojista e toda Revenda, de qualquer estado, vão para Chai. Novos Consumidores Finais alternam entre Grasi e Maria, começando por Grasi; a sequência continua após reiniciar o CRM. Marca própria continua com Willian. Leads já atribuídos e cadastros manuais são preservados. Veja [DISTRIBUICAO-EQUIPE.md](DISTRIBUICAO-EQUIPE.md).
 
-**Sino e próxima chamada no card:** marque a caixinha do atendimento realizado, como D3, e a próxima data é calculada automaticamente. Chamadas vencidas recebem destaque vermelho e continuam na fila. O filtro de data foi simplificado para Hoje, Atrasados, Amanhã, 7 dias ou período. Ao marcar D14, D10 ou D7, o lembrete final fica em D30 para Lojista, D45 para Revenda ou D15 para Consumidor Final. Depois do último retorno, Ganho/Perdido é definido manualmente. Leads de anúncio sem resposta ao assistente por 24h passam diretamente a Perdido com Sem Resposta; falhas de envio e atendimentos humanos são preservados. Acesso externo e WhatsApp preservados. Leia [RETORNOS-E-LEMBRETES.md](RETORNOS-E-LEMBRETES.md).
+**Sino e próxima chamada no card:** marque a caixinha do atendimento realizado, como D3, e a próxima data é calculada automaticamente. Chamadas vencidas recebem destaque vermelho e continuam na fila. O filtro de data foi simplificado para Hoje, Atrasados, Amanhã, 7 dias ou período. Ao marcar D14, D10 ou D7, o lembrete final fica em D30 para Lojista, D45 para Revenda ou D15 para Consumidor Final. Marcar o último retorno sem venda move o card para Perdido; desmarcar permite corrigir o registro e reabre apenas um encerramento automático ainda não alterado pela equipe. Leads de anúncio sem resposta ao assistente por 24h passam diretamente a Perdido com Sem Resposta; falhas de envio e atendimentos humanos são preservados. Acesso externo e WhatsApp preservados. Leia [RETORNOS-E-LEMBRETES.md](RETORNOS-E-LEMBRETES.md).
 
 **Loja e contexto da conversa:** reconhece “loja”, “para loja” e abertura de uma loja como Lojista; “para uso” e “para uso próprio” como Consumidor Final. Não confunde a preposição “para” com a UF Pará. Aproveita localização já informada e respostas anteriores recebidas na conversa para perguntar só o dado faltante. Veja [CORRECAO-LOJA-E-CONTEXTO.md](CORRECAO-LOJA-E-CONTEXTO.md). A retomada em lote cancelada e o código de início do Windows permanecem sem alterações.
 

@@ -100,6 +100,10 @@
               </div>
               <button type="button" id="clear-dates" class="clear-call-date" aria-label="Limpar filtro de chamada" hidden>×</button>
             </div>
+            <div id="sales-filters" class="date-filters" role="group" aria-label="Período das vendas">
+              <label>Vendas<select id="sales-period" aria-label="Filtrar vendas pela data do fechamento"><option value="month">Este mês</option><option value="previous">Mês anterior</option><option value="year">Este ano</option><option value="range">Escolher período…</option><option value="all">Todo o histórico</option></select></label>
+              <div id="custom-sales-period" class="date-filters" hidden><label>De<input type="date" id="sales-from" aria-label="Início das vendas"></label><label>Até<input type="date" id="sales-to" aria-label="Fim das vendas"></label></div>
+            </div>
             <button id="simulate" class="secondary">
               ↓ &nbsp; Simular lead do anúncio</button
             ><button id="new-contact" class="primary">
@@ -168,6 +172,13 @@
       </form>
     </dialog>
     <dialog id="detail-dialog"><div id="detail"></div></dialog>
+    <dialog id="sale-dialog" aria-labelledby="sale-title"><form id="sale-form">
+      <div class="dialog-header"><h2 id="sale-title">Registrar venda</h2><button type="button" class="close" data-close="sale-dialog" aria-label="Fechar venda">×</button></div>
+      <p id="sale-client"></p><p>Informe a data do fechamento. O histórico permanece neste cadastro e a venda fica vinculada à responsável pelo lead.</p>
+      <label>Valor vendido (R$)<input type="number" name="sale_value" min="0" max="1000000000000" step="0.01" required></label>
+      <label>Data da venda<input type="date" name="sale_on" required></label><label>Pedido ou observação (opcional)<input name="sale_note" maxlength="2000"></label>
+      <p id="sale-error" class="field-error" role="alert" hidden></p><div class="dialog-actions"><button type="button" class="secondary" data-close="sale-dialog">Cancelar</button><button type="submit" class="primary">Salvar venda</button></div>
+    </form></dialog>
     <dialog id="team-name-dialog" aria-labelledby="team-name-title">
       <form id="team-name-form">
         <div class="dialog-header"><h2 id="team-name-title">Editar nome da equipe</h2><button type="button" class="close" data-close="team-name-dialog" aria-label="Fechar edição do nome">×</button></div>
@@ -192,6 +203,7 @@
     <script src="/notifications.js"></script>
     <script src="/followups.js"></script>
     <script src="/workspace.js"></script>
+    <script src="/sales.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

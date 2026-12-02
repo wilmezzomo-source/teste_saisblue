@@ -164,12 +164,13 @@ function syncOwnerFilter() {
 function syncStageFilter() {
   const select=$('#stage-filter');
   select.hidden=!['contacts','map'].includes(view);
-  const signature=JSON.stringify(stages);
+  const choices=view==='map'?stages.filter(stage=>stage!=='Perdido'):stages;
+  const signature=JSON.stringify(choices);
   if(select.dataset.stages!==signature){
-    select.innerHTML='<option value="">Todas as etapas</option>'+stages.map(stage=>`<option value="${esc(stage)}">${esc(stage)}</option>`).join('');
+    select.innerHTML='<option value="">Todas as etapas</option>'+choices.map(stage=>`<option value="${esc(stage)}">${esc(stage)}</option>`).join('');
     select.dataset.stages=signature;
   }
-  if(stageFilter&&!stages.includes(stageFilter))stageFilter='';
+  if(stageFilter&&!choices.includes(stageFilter))stageFilter='';
   select.value=stageFilter;
 }
 function matchesSelection(c, includeDate=true) {
@@ -226,9 +227,9 @@ function stats() {
       "↑",
     ],
     [
-      "Vendas conquistadas",
-      money(totals.won_value),
-      `${won.length} oportunidade(s) na etapa Ganho`,
+      "Vendas · "+totals.sales.label,
+      money(totals.sales.value),
+      `${totals.sales.count} venda(s) no período`+(totals.sales.undated_count?` · ${totals.sales.undated_count} sem data para conferir`:""),
       "✓",
     ],
   ]
@@ -256,7 +257,8 @@ function render(incremental=false) {
   syncOwnerFilter();
   syncStageFilter();
   $('#profile-filter').hidden=['team','settings','trash'].includes(view);
-  $('#date-filters').hidden=['team','settings','trash'].includes(view);
+  $('#date-filters').hidden=['team','settings','trash','reports'].includes(view);
+  $('#sales-filters').hidden=['team','settings','trash'].includes(view);
   document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('active',b.dataset.view===view));
   if(!workspaceReady())return;
   if (leadMap) {
@@ -269,7 +271,7 @@ function render(incremental=false) {
   $("#stats").hidden = view==="trash";
   $("#page-title").textContent = titles[view][0];
   $("#profile-filter").hidden = ["team", "settings", "trash"].includes(view);
-  $("#date-filters").hidden = ["team", "settings", "trash"].includes(view);
+  $("#date-filters").hidden = ["team", "settings", "trash", "reports"].includes(view);
   $("#breadcrumb-current").textContent = titles[view][0];
   $("#page-subtitle").textContent = titles[view][1];
   document
@@ -360,6 +362,7 @@ function render(incremental=false) {
       const c = contacts.find(
         (c) => c.id === e.dataTransfer.getData("text/plain"),
       );
+      if(c && col.dataset.stage==="Ganho" && c.stage!=="Ganho"){openSaleDialog(c);return;}
       if (c)
         try {
           await api("/api/update", {
@@ -402,6 +405,7 @@ function openCreate(sim) {
   $("#create-opportunity-fields").innerHTML = sim ? "" : `${profileInput({})}<label>Etapa do funil<select name="stage">${stages.map(s=>`<option>${esc(s)}</option>`).join("")}</select></label>${ownerInput()}<label>Valor da oportunidade (R$)<input type="number" name="value" value="0" min="0" max="1000000000000" step="0.01" required></label><label>Observação<textarea name="note" maxlength="20000" rows="3"></textarea></label>`;
   $("#body-field").hidden = !sim;
   $("#create-form").elements.body.required = sim;
+  if(!sim)saleDateField($("#create-form"));
   $("#create-dialog").showModal();
 }
 function qualificationLabel(state) {
@@ -454,7 +458,7 @@ function renderDetail(c) {
     ref = JSON.parse(c.referral);
   } catch {}
   $("#detail").innerHTML =
-    `<div class="dialog-header"><div><p class="eyebrow">CONTATO · +${esc(c.phone)}</p><h2>${esc(c.name)}</h2></div><button class="close" id="close-detail" aria-label="Fechar">×</button></div>${whatsappAction}<span class="source">${esc(c.source)}</span>${c.location_pending ? '<div class="location-warning">Cidade/UF pendentes para o mapa. Você pode editar esta oportunidade e mudar a etapa do funil enquanto completa a localização.</div>' : ""}${qualificationTools(c)}<form id="detail-form"><div class="detail-grid">${profileInput(c)}${locationInputs(c, false)}<label>Instagram<input name="instagram" value="${esc(c.instagram || "")}" placeholder="@usuario ou link do perfil" maxlength="180"></label>${c.instagram ? `<div class="instagram-link"><a href="https://www.instagram.com/${esc(c.instagram)}/" target="_blank" rel="noopener noreferrer">Abrir @${esc(c.instagram)} ↗</a></div>` : ""}<label>Etapa do funil<select name="stage">${stages.map((s) => `<option ${c.stage === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label><label>Valor da oportunidade (R$)<input type="number" name="value" value="${c.value}" min="0" max="1000000000000" step="0.01" required></label>${ownerInput(c)}<label>Observação<textarea name="note" maxlength="20000" rows="3">${esc(c.note)}</textarea></label></div><div class="dialog-actions"><button type="button" class="secondary" id="refresh-detail">Recarregar card</button><button class="primary">Salvar oportunidade</button></div></form>${followupDetail(c)}${ref ? `<div class="referral">↓ Origem do anúncio: ${esc(ref.headline || ref.source_id || "Anúncio Meta")}${ref.ctwa_clid ? "<br>Identificador de clique recebido da Meta." : ""}</div>` : ""}<h3>Histórico do contato</h3>${conversationView(c)}<form id="note-form"><label>Nova nota interna<textarea name="body" required maxlength="5000" placeholder="Registre o próximo passo ou detalhes do atendimento."></textarea></label><p>Notas ficam no CRM. Não são enviadas pelo WhatsApp.</p><div class="dialog-actions"><button class="secondary">Adicionar nota</button></div></form>${sendView(c)}${auditView(c)}`;
+    `<div class="dialog-header"><div><p class="eyebrow">CONTATO · +${esc(c.phone)}</p><h2>${esc(c.name)}</h2></div><button class="close" id="close-detail" aria-label="Fechar">×</button></div>${whatsappAction}<span class="source">${esc(c.source)}</span>${c.location_pending ? '<div class="location-warning">Cidade/UF pendentes para o mapa. Você pode editar esta oportunidade e mudar a etapa do funil enquanto completa a localização.</div>' : ""}${qualificationTools(c)}<form id="detail-form"><div class="detail-grid">${profileInput(c)}${locationInputs(c, false)}<label>Instagram<input name="instagram" value="${esc(c.instagram || "")}" placeholder="@usuario ou link do perfil" maxlength="180"></label>${c.instagram ? `<div class="instagram-link"><a href="https://www.instagram.com/${esc(c.instagram)}/" target="_blank" rel="noopener noreferrer">Abrir @${esc(c.instagram)} ↗</a></div>` : ""}<label>Etapa do funil<select name="stage">${stages.map((s) => `<option ${c.stage === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label><label>Valor da oportunidade (R$)<input type="number" name="value" value="${c.value}" min="0" max="1000000000000" step="0.01" required></label>${ownerInput(c)}<label>Observação<textarea name="note" maxlength="20000" rows="3">${esc(c.note)}</textarea></label></div><div class="dialog-actions"><button type="button" class="secondary" id="refresh-detail">Recarregar card</button><button class="primary">Salvar oportunidade</button></div></form>${followupDetail(c)}${salesDetail(c)}${ref ? `<div class="referral">↓ Origem do anúncio: ${esc(ref.headline || ref.source_id || "Anúncio Meta")}${ref.ctwa_clid ? "<br>Identificador de clique recebido da Meta." : ""}</div>` : ""}<h3>Histórico do contato</h3>${conversationView(c)}<form id="note-form"><label>Nova nota interna<textarea name="body" required maxlength="5000" placeholder="Registre o próximo passo ou detalhes do atendimento."></textarea></label><p>Notas ficam no CRM. Não são enviadas pelo WhatsApp.</p><div class="dialog-actions"><button class="secondary">Adicionar nota</button></div></form>${sendView(c)}${auditView(c)}`;
   $("#close-detail").onclick = () => $("#detail-dialog").close();
   $("#detail-dialog").onclose=()=>{currentDetailId=null;detailData=null;++detailRequest;};
   bindOlderHistory(c);
@@ -465,6 +469,8 @@ function renderDetail(c) {
   };
   bindLocationFields($("#detail-form"));
   bindFollowupDetail(c);
+  bindSalesDetail(c);
+  saleDateField($("#detail-form"),c.stage);
   bindSend(c);
   bindQualification(c);
   const nameForm=$("#contact-name-form");
@@ -637,6 +643,7 @@ $("#logout").onclick = async () => {
     toast(e.message);
   }
 };
+initSalesUI();
 bootstrap();
 setInterval(() => {
   if (
@@ -758,9 +765,10 @@ function reportsView() {
   const profiles=[...(systemStatus.lead_profiles || ["Lojista","Revenda","Consumidor Final"]),""];
   const profileRows=profiles.filter(p=>!profileFilter || (profileFilter==="__pending__"?!p:p===profileFilter)).map(profile=>{
     const metric=totals.profiles.find(row=>row.profile===profile)||{total:0,open:0,won:0,open_value:0,won_value:0};
-    return `<tr data-profile-summary="${esc(profile || "pending")}"><td>${profileTag(profile)}</td><td>${metric.total}</td><td>${metric.open}</td><td>${money(metric.open_value)}</td><td>${metric.won}</td><td>${money(metric.won_value)}</td></tr>`;
+    const sold=totals.sales.profiles.find(row=>row.profile===profile)||{count:0,value:0};
+    return `<tr data-profile-summary="${esc(profile || "pending")}"><td>${profileTag(profile)}</td><td>${metric.total}</td><td>${metric.open}</td><td>${money(metric.open_value)}</td><td>${sold.count}</td><td>${money(sold.value)}</td></tr>`;
   }).join("");
-  return `<div class="panel"><h3>Resultados por perfil</h3><p>Compare os leads, oportunidades abertas e vendas de cada perfil. Os filtros no topo combinam perfil e responsável no funil, contatos, atendimento, mapa e indicadores.</p><div class="table-wrap"><table><thead><tr><th>PERFIL</th><th>LEADS</th><th>OPORTUNIDADES ABERTAS</th><th>VALOR EM NEGOCIAÇÃO</th><th>VENDAS</th><th>VALOR GANHO</th></tr></thead><tbody>${profileRows}</tbody></table></div></div><div class="grid-two automation-panel"><div class="panel"><h3>Distribuição no funil</h3>${stages.map((stage,i)=>{const count=(totals.stages[stage]?.total||0);return `<div class="report-row"><span>${esc(stage)}</span><div class="bar"><div style="width:${selected.length?count/selected.length*100:0}%;background:${colors[i]}"></div></div><strong>${count}</strong></div>`;}).join("")}</div><div class="panel"><h3>Origem dos contatos</h3>${totals.sources.map(({source,total:count})=>{return `<div class="report-row"><span>${esc(source)}</span><strong>${count}</strong></div>`;}).join("") || "<p>Os dados aparecerão após o primeiro lead.</p>"}</div></div>`;
+  return `<div class="panel"><h3>Resultados por perfil</h3><p>Compare os leads, oportunidades abertas e vendas de cada perfil. O período de vendas usa a data do fechamento; a próxima chamada é independente. Todas as vendas pertencem à responsável atual pelo lead.</p><p>Período: <strong>${esc(totals.sales.label)}</strong> · Acumulado: <strong>${money(totals.sales.all_value)}</strong>${totals.sales.undated_count?` · ${totals.sales.undated_count} venda(s) antiga(s) aguardam confirmação da data`:""}</p><div class="table-wrap"><table><thead><tr><th>PERFIL</th><th>LEADS</th><th>OPORTUNIDADES ABERTAS</th><th>VALOR EM NEGOCIAÇÃO</th><th>VENDAS NO PERÍODO</th><th>VALOR VENDIDO</th></tr></thead><tbody>${profileRows}</tbody></table></div></div><div class="grid-two automation-panel"><div class="panel"><h3>Distribuição no funil</h3>${stages.map((stage,i)=>{const count=(totals.stages[stage]?.total||0);return `<div class="report-row"><span>${esc(stage)}</span><div class="bar"><div style="width:${selected.length?count/selected.length*100:0}%;background:${colors[i]}"></div></div><strong>${count}</strong></div>`;}).join("")}</div><div class="panel"><h3>Origem dos contatos</h3>${totals.sources.map(({source,total:count})=>{return `<div class="report-row"><span>${esc(source)}</span><strong>${count}</strong></div>`;}).join("") || "<p>Os dados aparecerão após o primeiro lead.</p>"}</div></div>`;
 }
 function settingsView() {
   const a=systemStatus.automation || {enabled:false,assignment_mode:"regional",regional_owners:{}};
@@ -992,7 +1000,7 @@ function refreshPins(fit = false) {
     const show=async(page=0)=>{
       members.textContent='Carregando contatos…';
       try {
-        const params=workspaceParams();params.set('view','contacts');params.set('city',c.city_id);params.set('page',page);
+        const params=workspaceParams();params.set('view','contacts');params.set('city',c.city_id);params.set('exclude_lost','1');params.set('page',page);
         const data=await api('/api/workspace?'+params);members.innerHTML='';
         for(const contact of data.contacts){const button=document.createElement('button');button.className='popup-lead';button.textContent=contact.name+' · '+boardStage(contact);button.onclick=()=>detail(contact.id);members.append(button);}
         const pagination=data.pages.list;

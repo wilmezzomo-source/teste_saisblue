@@ -23,13 +23,14 @@ function callState(f) {
 }
 function stepControls(c,compact=false) {
   const f=c.followup;
-  if(!f?.available_steps?.length || ['blocked','closed','customer'].includes(f.queue) || c.stage==='Ganho')return '';
+  if(!f?.available_steps?.length)return '';
+  const locked=['blocked','closed','customer'].includes(f.queue)||c.stage==='Ganho'||['promised','negotiation'].includes(f.mode);
   const progress=f.progress||{},completed=Object.keys(progress).filter(k=>f.available_steps.includes(k)).map(k=>Number(k.slice(1)));
   const latest=completed.length?Math.max(...completed):-1;
   return `<div class="call-steps ${compact?'compact':''}" style="--call-step-count:${f.available_steps.length-1}" aria-label="Etapas do atendimento de ${esc(c.name)}">${f.available_steps.map((key,index)=>{
     const done=Boolean(progress[key]),earlier=Number(key.slice(1))<Math.max(latest,f.start_step||0);
     const final=index===f.available_steps.length-1;
-    return `<label class="call-step ${final?'final-return':''} ${done?'done':''} ${earlier&&!done?'skipped':''}" title="${done?'Realizado em '+shortDay(progress[key]):earlier?'Etapa anterior sem registro':final?'Registrar o último retorno. O resultado da oportunidade será definido manualmente.':'Registrar '+key+' realizado hoje e agendar a próxima chamada'}"><input type="checkbox" data-quick-step="${key}" data-lead-id="${esc(c.id)}" aria-label="Registrar atendimento ${key} de ${esc(c.name)}" ${done?'checked':''} ${done||earlier?'disabled':''}><span>${key}</span>${final?'<small>Último retorno</small>':''}</label>`;
+    return `<label class="call-step ${final?'final-return':''} ${done?'done':''} ${earlier&&!done?'skipped':''}" title="${done?'Desmarcar atendimento realizado em '+shortDay(progress[key]):earlier?'Etapa anterior sem registro':final?'Registrar o último retorno sem venda e mover para Perdido.':'Registrar '+key+' realizado hoje e agendar a próxima chamada'}"><input type="checkbox" data-quick-step="${key}" data-lead-id="${esc(c.id)}" aria-label="Registrar atendimento ${key} de ${esc(c.name)}" ${done?'checked':''} ${!done&&(earlier||locked)?'disabled':''}><span>${key}</span>${final?'<small>Último retorno</small>':''}</label>`;
   }).join('')}</div>`;
 }
 function followupCard(c) {
@@ -60,16 +61,17 @@ function bindFollowupView() {
   $('#more-followup-queues').onchange=e=>{if(e.target.value)activateFollowupFilter(e.target.value);};
 }
 async function recordCallStep(c,key,input) {
-  input.disabled=true;
+  const checked=input.checked;input.disabled=true;
   try {
-    const result=await api('/api/followups',{id:c.id,version:c.followup.version,action:'record_step',step:key});
+    const result=await api('/api/followups',{id:c.id,version:c.followup.version,action:checked?'record_step':'undo_step',step:key});
+    if(detailData?.id===c.id){const note=$('#detail-form [name=note]');if(note&&note.value===detailData.note)note.value=result.note;Object.assign(detailData,{note:result.note,stage:result.stage,revision:result.revision});}
     await load();
     if($('#call-dialog').open)openCallReminder(c.id);
     refreshFollowupDetail(c.id);
     const f=result.followup;
-    toast(key+' registrado. '+(f.due_on?(f.review?'Revisão: ':'Próxima chamada: ')+shortDay(f.due_on):f.label));
-  } catch(e) {toast(e.message);if(e.status===409||e.status===404)await load();}
-  finally {if(input.isConnected){input.checked=false;input.disabled=false;}}
+    toast(key+(checked?' registrado. ':' desmarcado. ')+(f.due_on?(f.review?'Revisão: ':'Próxima chamada: ')+shortDay(f.due_on):f.label));
+  } catch(e) {toast(e.message);if(input.isConnected)input.checked=!checked;await load();}
+  finally {if(input.isConnected)input.disabled=false;}
 }
 function bindCallControls(root=document) {
   root.querySelectorAll('[data-call-bell]').forEach(b=>b.onclick=e=>{e.stopPropagation();openCallReminder(b.dataset.callBell);});
@@ -94,7 +96,7 @@ function renderCallReminder(c) {
   const id=c.id;
   currentCallId=id;
   const f=c.followup,state=callState(f),locked=['blocked','closed'].includes(f.queue);
-  $('#call-dialog-content').innerHTML=`<div class="dialog-header"><div><p class="eyebrow">PRÓXIMA CHAMADA</p><h2>${esc(c.name)}</h2></div><button type="button" id="close-call" class="close" aria-label="Fechar próxima chamada">×</button></div><div class="call-summary ${state.tone}">${bellIcon}<div><strong>${esc(state.title)}</strong><p>${esc(state.subtitle)}</p></div></div>${!locked?`<h3>Qual atendimento você fez hoje?</h3>${stepControls(c)}<p class="followup-help">Marque D3, por exemplo: o CRM registra hoje e agenda D7 pelo intervalo da sequência. Etapas anteriores não são marcadas como realizadas.</p><form id="call-date-form"><label>Ou escolha a próxima chamada<input type="date" name="next_on" value="${esc(f.queue==='active'?f.due_on:'')}" required></label><label>Motivo (opcional)<input name="next_step" maxlength="500" value="${esc(f.next_step)}" placeholder="Ex.: retorno combinado com a cliente"></label><div class="call-date-shortcuts"><button type="button" class="secondary" data-call-days="0">Hoje</button><button type="button" class="secondary" data-call-days="1">Amanhã</button></div><div class="dialog-actions"><button class="primary">Agendar chamada</button></div><p class="field-error" id="call-error" role="alert" hidden></p></form>`:'<p class="followup-help">Revise a situação na ficha antes de agendar uma abordagem.</p>'}<button type="button" class="call-open-detail" id="call-open-detail">Abrir ficha completa</button>`;
+  $('#call-dialog-content').innerHTML=`<div class="dialog-header"><div><p class="eyebrow">PRÓXIMA CHAMADA</p><h2>${esc(c.name)}</h2></div><button type="button" id="close-call" class="close" aria-label="Fechar próxima chamada">×</button></div><div class="call-summary ${state.tone}">${bellIcon}<div><strong>${esc(state.title)}</strong><p>${esc(state.subtitle)}</p></div></div>${locked?stepControls(c):''}${!locked?`<h3>Qual atendimento você fez hoje?</h3>${stepControls(c)}<p class="followup-help">Marque D3, por exemplo: o CRM registra hoje e agenda D7 pelo intervalo da sequência. Etapas anteriores não são marcadas como realizadas.</p><form id="call-date-form"><label>Ou escolha a próxima chamada<input type="date" name="next_on" value="${esc(f.queue==='active'?f.due_on:'')}" required></label><label>Motivo (opcional)<input name="next_step" maxlength="500" value="${esc(f.next_step)}" placeholder="Ex.: retorno combinado com a cliente"></label><div class="call-date-shortcuts"><button type="button" class="secondary" data-call-days="0">Hoje</button><button type="button" class="secondary" data-call-days="1">Amanhã</button></div><div class="dialog-actions"><button class="primary">Agendar chamada</button></div><p class="field-error" id="call-error" role="alert" hidden></p></form>`:'<p class="followup-help">Revise a situação na ficha antes de agendar uma abordagem.</p>'}<button type="button" class="call-open-detail" id="call-open-detail">Abrir ficha completa</button>`;
   $('#close-call').onclick=()=>$('#call-dialog').close();
   $('#call-dialog').onclose=()=>{currentCallId=null;callData=null;++callRequest;};
   $('#call-open-detail').onclick=()=>{$('#call-dialog').close();detail(id);};
@@ -116,19 +118,19 @@ async function refreshFollowupDetail(id) {
   try {c=(await api('/api/contacts/'+encodeURIComponent(id)+'?summary=1')).contact;}
   catch(e){if(e.status===404)unavailableContact('detail',id);return;}
   if(!$('#detail-dialog').open||currentDetailId!==id)return;
-  if(detailData?.id===id)detailData.followup=c.followup;
+  if(detailData?.id===id){Object.assign(detailData,{followup:c.followup,stage:c.stage,revision:c.revision});const form=$('#detail-form');if(form)form.elements.stage.value=c.stage;}
   const section=$('#followup-title')?.closest('.followup-detail');
   if(c&&section){section.outerHTML=followupDetail(c);bindFollowupDetail(c);}
 }
 function followupDetail(c) {
   const f=c.followup;if(!f)return '';
   const selectedMode=f.mode==='unset' ? c.stage==='Ganho'?'customer':['Lojista','Revenda','Consumidor Final'].includes(c.lead_profile)?'awaiting':'identification' : f.mode;
-  return `<section class="followup-detail" aria-labelledby="followup-title"><h3 id="followup-title">Próxima chamada</h3>${followupCard(c)}<details id="followup-advanced"><summary>Mais opções de acompanhamento</summary><form id="followup-form"><div class="detail-grid"><label>Situação do acompanhamento<select name="mode">${Object.entries(followupModes).map(([key,label])=>`<option value="${key}" ${selectedMode===key?'selected':''}>${label}</option>`).join('')}</select></label><label>Data da última conversa<input type="date" name="last_conversation_on" value="${esc(f.last_conversation_on)}"></label><label data-followup-for="promised negotiation">Data do próximo contato<input type="date" name="next_on" value="${esc(f.next_on)}"></label><label data-followup-for="promised negotiation">Próximo passo<input name="next_step" maxlength="500" value="${esc(f.next_step)}"></label><label data-followup-for="paused awaiting">Data de revisão (opcional)<input type="date" name="review_on" value="${esc(f.review_on)}"></label><label data-followup-for="customer">Data da última compra<input type="date" name="last_purchase_on" value="${esc(f.last_purchase_on)}"></label><label data-followup-for="customer">Ciclo de recompra (dias)<input type="number" min="1" max="730" name="cycle_days" value="${f.cycle_days}"></label></div><p class="followup-help" id="followup-mode-help"></p><div class="dialog-actions"><button type="button" class="secondary" id="restart-followup">Nova tentativa a partir da última conversa</button><button class="primary">Salvar acompanhamento</button></div><p id="followup-error" role="alert" class="field-error" hidden></p></form></details></section>`;
+  return `<section class="followup-detail" aria-labelledby="followup-title"><h3 id="followup-title">Próxima chamada</h3>${followupCard(c)}<details id="followup-advanced"><summary>Mais opções de acompanhamento</summary><form id="followup-form"><div class="detail-grid"><label>Situação do acompanhamento<select name="mode">${Object.entries(followupModes).map(([key,label])=>`<option value="${key}" ${selectedMode===key?'selected':''}>${label}</option>`).join('')}</select></label><label>Data da última conversa<input type="date" name="last_conversation_on" value="${esc(f.last_conversation_on)}"></label><label data-followup-for="promised negotiation">Data do próximo contato<input type="date" name="next_on" value="${esc(f.next_on)}"></label><label data-followup-for="promised negotiation">Próximo passo<input name="next_step" maxlength="500" value="${esc(f.next_step)}"></label><label data-followup-for="paused awaiting">Data de revisão (opcional)<input type="date" name="review_on" value="${esc(f.review_on)}"></label><label data-followup-for="customer">Última compra informada manualmente (opcional)<input type="date" name="last_purchase_on" value="${esc(f.last_purchase_on)}"></label><label data-followup-for="customer">Ciclo de recompra (dias)<input type="number" min="1" max="730" name="cycle_days" value="${f.cycle_days}"></label></div><p class="followup-help" id="followup-mode-help"></p><div class="dialog-actions"><button type="button" class="secondary" id="restart-followup">Nova tentativa a partir da última conversa</button><button class="primary">Salvar acompanhamento</button></div><p id="followup-error" role="alert" class="field-error" hidden></p></form></details></section>`;
 }
 function bindFollowupDetail(c) {
   bindCallControls($('#detail'));
   const form=$('#followup-form');if(!form)return;
-  const help={awaiting:'Marque a etapa realizada. O último retorno é D30 para lojista, D45 para revenda e D15 para consumidor. Depois, defina Ganho ou Perdido na ficha.',promised:'A data combinada substitui a sequência anterior.',negotiation:'Informe o próximo passo e a data.',customer:'Ajuste o ciclo de recompra à reposição ou coleção.',blocked:'Sem novos lembretes de abordagem comercial.',identification:'Lead sem resposta à pergunta enviada pelo assistente virtual por 24h vai para Perdido — Sem Resposta, preservando atendimentos humanos e falhas de envio.'};
+  const help={awaiting:'Marque a etapa realizada. O último retorno é D30 para lojista, D45 para revenda e D15 para consumidor. Ao marcar o último retorno sem venda, o card vai para Perdido. Desmarque para corrigir um registro por engano.',promised:'A data combinada substitui a sequência anterior.',negotiation:'Informe o próximo passo e a data.',customer:'Última venda registrada: '+shortDay(c.followup.registered_purchase_on||'')+'. As vendas registradas atualizam a referência de recompra; a data manual é opcional para compras anteriores. Ajuste o ciclo à reposição ou coleção.',blocked:'Sem novos lembretes de abordagem comercial.',identification:'Lead sem resposta à pergunta enviada pelo assistente virtual por 24h vai para Perdido — Sem Resposta, preservando atendimentos humanos e falhas de envio.'};
   const modeChanged=()=>{
     const mode=form.elements.mode.value;
     form.querySelectorAll('[data-followup-for]').forEach(label=>{const show=label.dataset.followupFor.split(' ').includes(mode);label.hidden=!show;label.querySelectorAll('input').forEach(input=>input.disabled=!show);});
