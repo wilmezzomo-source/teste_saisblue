@@ -409,7 +409,7 @@ function openCreate(sim) {
   $("#create-dialog").showModal();
 }
 function qualificationLabel(state) {
-  return ({not_started:"Aguardando atendimento",waiting_profile:"Perguntando perfil",waiting_city:"Perguntando cidade/UF",waiting_label:"Perguntando marca e volume (opcionais)",no_response:"Encerrado sem resposta",completed:"Qualificação concluída",human:"Atendimento humano"})[state] || "Aguardando atendimento";
+  return ({not_started:"Aguardando atendimento",waiting_profile:"Perguntando perfil",waiting_city:"Perguntando cidade/UF",waiting_label:"Perguntando marca e volume (opcionais)",no_response:"Encerrado sem resposta",exclusive_partner:"Direcionado ao revendedor parceiro",completed:"Qualificação concluída",human:"Atendimento humano"})[state] || "Aguardando atendimento";
 }
 function profileInput(c) {
   return `<label>Perfil do cliente<select name="lead_profile"><option value="">A identificar</option>${(systemStatus.lead_profiles || ["Lojista","Revenda","Consumidor Final"]).map(p => `<option ${c.lead_profile === p ? "selected" : ""}>${esc(p)}</option>`).join("")}</select></label>`;
@@ -421,7 +421,7 @@ function qualificationTools(c) {
   const reminders=c.qualification_reminders;
   const send=c.qualification_last_send;
   const sendInfo=send && ["failed","uncertain"].includes(send.status) ? `Último envio: ${send.status==="failed"?"falhou":"sem confirmação"}${send.error_code?" · código "+send.error_code:""}${send.error_detail?" · "+send.error_detail:""}.` : "";
-  const reminderInfo=reminders?.label_due ? `Marca e volume opcionais; encaminhamento previsto para ${date(reminders.label_due)}.` : reminders?.closed_reason==="no_response" ? "Encerrado como Perdido após 24 horas sem resposta ao atendimento virtual." : reminders?.next_due ? `Próximo lembrete: ${date(reminders.next_due)}.` : reminders?.closed_reason==="finished" ? "Última tentativa enviada; aguardando resposta do cliente." : reminders?.closed_reason==="window_margin" ? "Aguardando resposta; não há mais uma retomada nesta janela." : reminders?.closed_reason==="window_closed" ? "Janela de 24h encerrada; uma nova mensagem do cliente permite retomar." : "";
+  const reminderInfo=reminders?.closed_reason==="exclusive_partner" ? "Encerrado como Perdido: cidade com revendedor parceiro exclusivo. Sem novas retomadas automáticas." : reminders?.label_due ? `Marca e volume opcionais; encaminhamento previsto para ${date(reminders.label_due)}.` : reminders?.closed_reason==="no_response" ? "Encerrado como Perdido após 24 horas sem resposta ao atendimento virtual." : reminders?.next_due ? `Próximo lembrete: ${date(reminders.next_due)}.` : reminders?.closed_reason==="finished" ? "Última tentativa enviada; aguardando resposta do cliente." : reminders?.closed_reason==="window_margin" ? "Aguardando resposta; não há mais uma retomada nesta janela." : reminders?.closed_reason==="window_closed" ? "Janela de 24h encerrada; uma nova mensagem do cliente permite retomar." : "";
   return `<section class="qualification-panel"><strong>${esc(qualificationLabel(c.qualification_state))}</strong>${reminderInfo?`<p>${esc(reminderInfo)}</p>`:""}${sendInfo?`<p>${esc(sendInfo)}</p>`:""}<p>${c.qualification_pause_reason?`Assistente pausado: ${esc(c.qualification_pause_reason)}`:"Ao assumir, as perguntas automáticas são pausadas. Complete os dados pendentes na ficha."}</p><div class="handoff-actions">${transfer}<button class="primary" id="claim-contact">Assumir atendimento</button></div></section>`;
 }
 function bindQualification(c) {

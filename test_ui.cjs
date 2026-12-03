@@ -87,7 +87,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   await member.goto(base + "/");
   await member.waitForURL(url=>url.pathname==="/login");
   await login(admin, "admin@example.test", secret);
-  await admin.locator("#release-version").filter({hasText:"2026.12.03.1"}).waitFor();
+  await admin.locator("#release-version").filter({hasText:"2026.12.03.2"}).waitFor();
   assert.equal(await admin.locator("#new-contact").isVisible(), true);
   const appManifest=await admin.evaluate(async()=>(await fetch('/manifest.webmanifest')).json());
   assert.equal(appManifest.display,'standalone');
@@ -1028,6 +1028,20 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   assert.equal(await member.evaluate(()=>workspaceState.stats.sales.value),beforeSales+700);
   await member.locator('#sales-period').selectOption('previous');await member.evaluate(async()=>load());
   assert.equal(await member.evaluate(()=>workspaceState.stats.sales.value),0);
+  // Personal-use leads in an exclusive municipality are referred, not assigned.
+  await whatsapp('Para meu uso, sou de Serafina Corrêa RS',true,'5554999999799');
+  await admin.waitForFunction(async()=>{
+    const c=(await fetch('/api/contacts').then(r=>r.json())).contacts.find(c=>c.phone==='5554999999799');
+    return c?.qualification_state==='exclusive_partner' && c.messages.some(m=>m.automation&&m.status==='accepted');
+  });
+  const partnerId=await admin.evaluate(async()=>(await api('/api/contacts')).contacts.find(c=>c.phone==='5554999999799').id);
+  await admin.evaluate(async id=>detail(id),partnerId);
+  await admin.locator('.qualification-panel strong').filter({hasText:'Direcionado ao revendedor parceiro'}).waitFor();
+  assert.equal(await admin.locator('#detail-form [name=stage]').inputValue(),'Perdido');
+  assert.match(await admin.locator('#detail-form [name=note]').inputValue(),/Revendedor parceiro exclusivo em Serafina Corrêa\/RS/);
+  assert.equal(await admin.locator('.qualification-panel').getByText('Encerrado como Perdido: cidade com revendedor parceiro exclusivo. Sem novas retomadas automáticas.',{exact:true}).count(),1);
+  assert.equal(await member.evaluate(async id=>(await api('/api/contacts')).contacts.some(c=>c.id===id),partnerId),false);
+  await admin.locator('#close-detail').click();
   await member.getByRole("button", { name: "Sair", exact: true }).click();
   await member.waitForURL(url=>url.pathname==="/login");
   await member.screenshot({
@@ -1036,7 +1050,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   });
   assert.deepEqual(errors, []);
   console.log(
-    "UI OK: vendas por data, correção/cancelamento/restauração, Mapa sem Perdidos, filtro de etapa em Contatos, paginação, resumos condicionais, cards preservados, histórico e auditoria sob demanda, sino no card, D14/D30 e D7/D15 automáticos, Perdido automático e desfazer caixinhas, D3/D7 automáticos, atraso vermelho, filtros rápidos, rascunhos preservados, edição e movimento de cards sem cidade/UF, localização parcial e mapa, editar nome, avisos privados com som e sem perder rascunhos, WhatsApp, filtros combinados, exclusão e restauração, acesso restrito, anúncios, qualificação, distribuição, indicadores e mobile.",
+    "UI OK: consumidor encaminhado ao parceiro exclusivo e Perdido, vendas por data, correção/cancelamento/restauração, Mapa sem Perdidos, filtro de etapa em Contatos, paginação, resumos condicionais, cards preservados, histórico e auditoria sob demanda, sino no card, D14/D30 e D7/D15 automáticos, Perdido automático e desfazer caixinhas, D3/D7 automáticos, atraso vermelho, filtros rápidos, rascunhos preservados, edição e movimento de cards sem cidade/UF, localização parcial e mapa, editar nome, avisos privados com som e sem perder rascunhos, WhatsApp, filtros combinados, exclusão e restauração, acesso restrito, anúncios, qualificação, distribuição, indicadores e mobile.",
   );
 })()
   .catch((e) => {

@@ -14,6 +14,21 @@ PROFILES = ('Lojista', 'Revenda', 'Consumidor Final', LABEL_PROFILE)
 ACTIVE_STEPS = ('waiting_profile','waiting_city','waiting_label')
 WELCOME = 'Oi! Sou o assistente virtual da Sais Blue. '
 COMPLETION = 'Seu atendimento foi registrado. Em breve, uma consultora entrará em contato com você por aqui.'
+EXCLUSIVE_PARTNER_STEP = 'exclusive_partner'
+# IBGE municipality IDs include the UF: Sarandi/PR and Tapejara/PR are not covered.
+EXCLUSIVE_CONSUMER_CITIES = frozenset((
+    '4302105',  # Bento Gonçalves/RS
+    '4302808',  # Caçapava do Sul/RS
+    '4320107',  # Sarandi/RS
+    '4306403',  # Dois Irmãos/RS
+    '4310439',  # Ipê/RS
+    '4318440',  # São Jorge/RS
+    '4217204',  # São Miguel do Oeste/SC
+    '4320404',  # Serafina Corrêa/RS
+    '4320909',  # Tapejara/RS
+    '4321402',  # Tenente Portela/RS
+    '4321907',  # Três Passos/RS
+))
 REMINDER_OFFSETS = (20*60, 3*3600, 8*3600)
 MIN_REMINDER_GAP = 60*60
 FINAL_REMINDER_AFTER = 23*3600+50*60
@@ -133,6 +148,32 @@ def settings(db):
 def routing_group(profile, state):
     if profile==LABEL_PROFILE:return 'willian'
     return 'chai' if profile in ('Lojista','Revenda') else 'consumers'
+
+
+def exclusive_partner_reply(city):
+    return (f'Em {city["name"]}/{city["state"]}, a Sais Blue tem um revendedor parceiro exclusivo. '
+            'Para comprar peças para seu uso, procure o revendedor parceiro da sua cidade '
+            'e faça a compra diretamente com ele. Obrigado pelo interesse na Sais Blue!')
+
+
+def refer_exclusive_consumer(db, cid, profile, city, audit):
+    if profile!='Consumidor Final' or not city or city.get('id') not in EXCLUSIVE_CONSUMER_CITIES:
+        return False
+    c=db.execute('SELECT * FROM contacts WHERE id=?',(cid,)).fetchone()
+    if (not c or not c['ad_origin'] or c['manual_origin'] or c['deleted_at'] or c['owner_id']
+            or c['stage'] not in ('Novo contato','Qualificação pendente')):
+        return False
+    cancel_pending(db,cid)
+    reason=f'Revendedor parceiro exclusivo em {city["name"]}/{city["state"]}. Compra de consumidor final direcionada ao parceiro local.'
+    note=c['note']+('\n\n' if c['note'] else '')+reason
+    db.execute("UPDATE contacts SET stage='Perdido',qualification_state=?,note=?,updated=?,revision=revision+1 WHERE id=?",
+               (EXCLUSIVE_PARTNER_STEP,note,time.time(),cid))
+    db.execute('UPDATE qualification_progress SET closed_reason=?,next_due=0,label_due=0 WHERE contact_id=?',
+               (EXCLUSIVE_PARTNER_STEP,cid))
+    audit(db,'Consumidor final direcionado ao revendedor parceiro',cid,
+          {'cidade':city['name'],'uf':city['state'],'antes':c['stage'],'depois':'Perdido','motivo':'Revendedor exclusivo'},
+          actor='Assistente Sais Blue')
+    return True
 
 
 def cancel_pending(db, cid):
@@ -304,7 +345,7 @@ def process_answer(db, cid, incoming_id, body, created, audit):
         c=db.execute('SELECT * FROM contacts WHERE id=?',(cid,)).fetchone()
     if not config['enabled'] or c['deleted_at'] or not c['ad_origin'] or c['manual_origin']:
         return
-    if c['qualification_state'] in ('human','completed','no_response'):
+    if c['qualification_state'] in ('human','completed','no_response',EXCLUSIVE_PARTNER_STEP):
         if c['lead_profile']==LABEL_PROFILE and c['qualification_state'] in ('human','completed'):
             p=db.execute('SELECT label_data FROM qualification_progress WHERE contact_id=?',(cid,)).fetchone()
             if p:
@@ -391,7 +432,11 @@ def process_answer(db, cid, incoming_id, body, created, audit):
         db.execute('UPDATE contacts SET city_id=?,city=?,state=? WHERE id=?',(city['id'],city['name'],city['state'],cid))
     if step=='completed':
         audit(db, 'Perfil e localização qualificados', cid, {'perfil':profile,'cidade':city['name'],'uf':city['state']}, actor='Assistente Sais Blue')
-        assign_qualified(db,cid,c['owner_id'],config,profile,city,audit)
+        if refer_exclusive_consumer(db,cid,profile,city,audit):
+            step=EXCLUSIVE_PARTNER_STEP
+            reply=exclusive_partner_reply(city)
+        else:
+            assign_qualified(db,cid,c['owner_id'],config,profile,city,audit)
     if suppress:
         due=0 if step=='waiting_label' else next_reminder_due(created,0,time.time())
         db.execute('UPDATE qualification_progress SET next_due=?,label_due=? WHERE contact_id=?',(due,progress['label_due'] if step=='waiting_label' else 0,cid))
@@ -500,7 +545,7 @@ def repair_waiting_locations(db, audit):
         db.execute('UPDATE qualification_progress SET city_text=?,state_text=?,closed_reason=?,next_due=? WHERE contact_id=?',
                    (name,state,'completed' if profile else '',0 if profile else history[0]['created']+REMINDER_OFFSETS[0],c['id']))
         audit(db,'Localização aproveitada do histórico',c['id'],{'cidade':city['name'],'uf':city['state'],'mensagem_enviada':False},actor='Assistente Sais Blue')
-        if profile:
+        if profile and not refer_exclusive_consumer(db,c['id'],profile,city,audit):
             assign_qualified(db,c['id'],c['owner_id'],config,profile,city,audit)
     db.execute('INSERT INTO crm_settings VALUES(?,?)',(key,'done'))
 

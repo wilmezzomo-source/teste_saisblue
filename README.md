@@ -1,6 +1,8 @@
 # Sais Blue CRM — equipe e WhatsApp
 
-## Aplicativo único para atualizar — 2026.12.03.1
+## Aplicativo único para atualizar — 2026.12.03.2
+
+**Revendedor exclusivo por cidade:** consumidores finais de 11 municípios confirmados no RS/SC são orientados a comprar diretamente com o revendedor parceiro local. O card vai para Perdido com o motivo nas Observações, sem distribuição para Grasi/Maria nem novas retomadas. Lojistas e revendas mantêm Chai. Lista e detalhes em [REVENDEDORES-EXCLUSIVOS.md](REVENDEDORES-EXCLUSIVOS.md).
 
 **Cadastro manual sem localização obrigatória:** cidade e estado são opcionais em Nova oportunidade. O card pode ser criado sem localização ou apenas com a UF e completado depois. Nome, WhatsApp, carteira privada e proteção contra telefones duplicados continuam validados. Veja [CADASTRO-SEM-LOCALIZACAO.md](CADASTRO-SEM-LOCALIZACAO.md).
 
