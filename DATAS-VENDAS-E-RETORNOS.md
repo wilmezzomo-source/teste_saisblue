@@ -45,3 +45,5 @@ As datas das vendas registradas também alimentam a referência de recompra, jun
 Use **Sais Blue CRM → Atualizar e abrir CRM** no servidor e confirme **2026.12.02.1**. Recarregue os navegadores da equipe. A atualização é interna ao CRM: não muda o roteiro ou a distribuição do WhatsApp, não envia retomadas em lote e não altera portas ou o início do Windows.
 
 Os testes usam dados fictícios. A publicação do pacote não significa que o servidor da empresa já o aplicou. Confira as vendas antigas sem data antes de usar o resultado mensal para comparar períodos.
+
+O código passou em 243 testes no Windows e na suíte Chromium. Pacote e manifesto público foram conferidos. Evidências em [VALIDACAO-DATAS-E-VENDAS.md](VALIDACAO-DATAS-E-VENDAS.md).
