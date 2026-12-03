@@ -85,7 +85,8 @@ class QualificationTest(unittest.TestCase):
         self.assertEqual(c['ad_origin'],1)
         self.assertEqual(c['source'],'Anúncio Meta')
         self.assertEqual(len(c['messages']),2)
-        self.assertEqual(self.post('/api/contacts',{'name':'Manual','phone':'5554999992222'}).status_code,400)
+        self.assertEqual(self.post('/api/contacts',{'name':'Manual','phone':'5554999992222'}).status_code,201)
+        self.assertEqual(self.contact('5554999992222')['manual_origin'],1)
 
     def test_manual_opportunity_admits_only_its_future_messages_without_bot(self):
         self.enable()
@@ -118,7 +119,7 @@ class QualificationTest(unittest.TestCase):
 
     def test_manual_opportunity_validation_and_duplicate_preserve_existing_card(self):
         base = {'name':'Manual','phone':'5554999992222','city_id':'4309407'}
-        for changes in ({'name':''},{'phone':''},{'city_id':''},{'city_id':'invalid'},
+        for changes in ({'name':''},{'phone':''},{'city_id':'','state_picker':'XX'},{'city_id':'invalid'},
                         {'lead_profile':'Outro'},{'value':'nan'},{'value':-1},
                         {'stage':'Inválida'},{'owner':'Conta inexistente'}):
             with self.subTest(changes=changes):
@@ -131,6 +132,25 @@ class QualificationTest(unittest.TestCase):
         duplicate_ad = self.post('/api/contacts',dict(base,phone='5554999991111'))
         self.assertEqual(duplicate_ad.status_code,409)
         self.assertEqual(self.contact('5554999991111')['manual_origin'],0)
+
+    def test_manual_opportunity_accepts_missing_location_or_only_state_and_can_complete_later(self):
+        self.assertEqual(self.post('/api/contacts',{'name':'Sem localização','phone':'5554999992121'}).status_code,201)
+        self.assertEqual(self.post('/api/contacts',{'name':'Somente UF','phone':'5554999992122','state_picker':' rs '}).status_code,201)
+        empty=self.contact('5554999992121');partial=self.contact('5554999992122')
+        self.assertEqual((empty['city_id'],empty['city'],empty['state']),('','',''))
+        self.assertEqual((partial['city_id'],partial['city'],partial['state']),('','','RS'))
+        self.assertTrue(empty['location_pending']);self.assertTrue(partial['location_pending'])
+        member=self.app.test_client()
+        csrf=member.post('/api/login',json={'email':'grasi@example.test','password':'fixture-password-123'}).json['csrf']
+        result=member.post('/api/contacts',json={'name':'Manual Grasi','phone':'5554999992123'},headers={'X-CSRF-Token':csrf})
+        self.assertEqual(result.status_code,201,result.json)
+        row=member.get('/api/contacts').json['contacts'][0]
+        self.assertEqual((row['owner_id'],row['manual_origin'],row['qualification_state']),('grasi',1,'human'))
+        self.assertEqual(self.post('/api/contacts',{'name':'Duplicado','phone':row['phone']}).status_code,409)
+        completed=member.post('/api/update',json={'id':row['id'],'revision':row['revision'],'city_id':'4309407'},headers={'X-CSRF-Token':csrf})
+        self.assertEqual(completed.status_code,200,completed.json)
+        self.assertFalse(member.get('/api/contacts').json['contacts'][0]['location_pending'])
+        self.assertEqual(self.sent,[])
 
     def test_manual_admission_is_explicit_and_preserved_after_restart(self):
         self.enable()

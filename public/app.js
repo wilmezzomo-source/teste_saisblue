@@ -394,14 +394,14 @@ function openCreate(sim) {
   $("#create-form").reset();
   $("#create-form").elements.phone.setCustomValidity("");
   $("#create-phone-error").hidden=true;
-  $("#create-location-fields").innerHTML = locationInputs();
+  $("#create-location-fields").innerHTML = locationInputs({},sim);
   bindLocationFields($("#create-location-fields"));
   $("#form-title").textContent = sim
     ? "Simular lead do anúncio"
     : "Nova oportunidade";
   $("#form-description").textContent = sim
     ? "Teste o recebimento de uma mensagem. O telefone identifica o contato e evita duplicações."
-    : "Cadastro manual, sem iniciar o assistente. As próximas mensagens desse número aparecerão no CRM. As demais conversas comuns continuam fora.";
+    : "Cidade e estado são opcionais e podem ser preenchidos depois. Cadastro manual, sem iniciar o assistente. As próximas mensagens desse número aparecerão no CRM. As demais conversas comuns continuam fora.";
   $("#create-opportunity-fields").innerHTML = sim ? "" : `${profileInput({})}<label>Etapa do funil<select name="stage">${stages.map(s=>`<option>${esc(s)}</option>`).join("")}</select></label>${ownerInput()}<label>Valor da oportunidade (R$)<input type="number" name="value" value="0" min="0" max="1000000000000" step="0.01" required></label><label>Observação<textarea name="note" maxlength="20000" rows="3"></textarea></label>`;
   $("#body-field").hidden = !sim;
   $("#create-form").elements.body.required = sim;

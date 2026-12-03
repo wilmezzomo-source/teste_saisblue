@@ -34,7 +34,7 @@ import workspace
 ROOT = Path(__file__).parent
 STAGES = ['Novo contato', 'Em atendimento', 'Negociação', 'Ganho', 'Perdido']
 SESSION_TTL = 12 * 3600
-RELEASE = '2026.12.02.1'
+RELEASE = '2026.12.03.1'
 
 
 class Problem(Exception):
@@ -918,7 +918,7 @@ def create_app(config=None):
             raise Problem(str(exc))
         if not name:
             raise Problem('Informe o nome do cliente.')
-        place = location_fields(d.get('city_id', ''))
+        place = location_fields(d.get('city_id', ''),required=False,state=d.get('state_picker',d.get('state','')))
         instagram = instagram_handle(d.get('instagram', ''))
         profile = d.get('lead_profile', '')
         stage = d.get('stage', STAGES[0])

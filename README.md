@@ -1,6 +1,8 @@
 # Sais Blue CRM — equipe e WhatsApp
 
-## Aplicativo único para atualizar — 2026.12.02.1
+## Aplicativo único para atualizar — 2026.12.03.1
+
+**Cadastro manual sem localização obrigatória:** cidade e estado são opcionais em Nova oportunidade. O card pode ser criado sem localização ou apenas com a UF e completado depois. Nome, WhatsApp, carteira privada e proteção contra telefones duplicados continuam validados. Veja [CADASTRO-SEM-LOCALIZACAO.md](CADASTRO-SEM-LOCALIZACAO.md).
 
 **Retornos e vendas por data:** marque o atendimento realizado para calcular a próxima chamada pelo perfil; desmarque para corrigir um registro por engano. A última tentativa sem venda move o card para Perdido (D30 Lojista, D45 Revenda, D15 Consumidor), preservando negociação ativa e retorno combinado. Perdidos ficam fora do Mapa. O período de vendas é independente da próxima chamada e usa um histórico de compras dentro do mesmo cadastro. Veja [DATAS-VENDAS-E-RETORNOS.md](DATAS-VENDAS-E-RETORNOS.md).
 
