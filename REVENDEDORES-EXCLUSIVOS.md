@@ -31,3 +31,8 @@ No servidor, use **Sais Blue CRM → Atualizar e abrir CRM**, confirme **2026.12
 - 251 testes locais sem falhas; dois casos exclusivos de Windows ignorados no Linux. Os novos cenários cobrem as 11 cidades, homônimas, UF em mensagem separada, preservação de notas, alternância da equipe, reinício, duplicidade de webhook, falha de envio e janela expirada.
 - Chromium: consumidor de Serafina Corrêa/RS recebe a orientação simulada; a ficha mostra Perdido, motivo e ausência de novas retomadas. Atendente não recebe acesso ao card sem responsável. Cadastro manual sem localização, retornos, vendas e demais fluxos continuam aprovados.
 - Service worker e sintaxe JavaScript conferidos. As verificações usam somente dados fictícios e não enviam mensagens a clientes reais.
+- [Verificação no Windows](https://github.com/wilmezzomo-source/teste_saisblue/actions/runs/47198758170): concluída com sucesso, incluindo 251 testes, compilação do aplicativo, ciclo de atualização/reinício e service worker.
+- Pacote imutável: `2410a00348d76d60061b69415c0660ed25612d35`; 168 arquivos e 3.831.959 bytes. Todos os arquivos foram comparados com o código publicado, sem banco ou credenciais.
+- SHA-256: `65a945e78cb0d8a29e2f9171709371fc6a14468cab0cf641437a7fe6fd6ce8c0`.
+
+A execução Windows acima antecedeu a ativação do manifesto 2026.12.03.2; o teste de instalação pelo canal ainda consultou a versão 2026.12.03.1. O pacote novo teve conteúdo e integridade conferidos separadamente. Não houve acesso ao banco ou ao WhatsApp real da empresa durante essas verificações; a aplicação no servidor depende do atualizador.
