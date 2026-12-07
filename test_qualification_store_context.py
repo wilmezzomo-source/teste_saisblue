@@ -40,12 +40,12 @@ class StoreConversationTest(unittest.TestCase):
         self.assertIsNone(parse_profile('Quero comprar para minha loja e para meu uso'))
 
     def test_short_personal_use_answers_are_understood_without_guessing_business_usage(self):
-        for body in ('para uso','Para uso','pra uso','p uso','para o uso','para meu uso',
+        for body in ('Uso','USO','uso.','Uso 😊','meu uso','para uso','Para uso','pra uso','p uso','para o uso','para meu uso',
                      'para uso próprio','PARA USO PRÓPRIO','Prô meu uso'):
             with self.subTest(body=body):
                 self.assertEqual(parse_profile(body),'Consumidor Final')
                 self.assertEqual(conversation_location(body),('','',None))
-        for body in ('Não é para uso','Para uso em loja','Para uso na revenda'):
+        for body in ('Não é para uso','Não uso','Uso comercial','Uso na minha loja','Para uso em loja','Para uso na revenda'):
             self.assertNotEqual(parse_profile(body),'Consumidor Final',body)
 
     def test_screenshot_para_uso_then_apucarana_hours_later_completes_only_once(self):
@@ -58,7 +58,7 @@ class StoreConversationTest(unittest.TestCase):
         self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id'],c['stage']),
                          ('Consumidor Final','Apucarana','PR','grasi','Novo contato'))
         self.assertEqual(c['qualification_state'],'completed')
-        self.assertEqual(len(self.sent),1);self.assertEqual(self.sent[0]['text']['body'],COMPLETION)
+        self.assertEqual(len(self.sent),1);self.assertEqual(fixtures.sent_text(self.sent[0]),COMPLETION)
         self.send_at(anchor+4*3600+52*60,'para uso próprio')
         with patch('qualification.time.time',return_value=anchor+5*3600+12*60):self.drain()
         self.assertEqual(len(self.sent),1)
@@ -83,11 +83,11 @@ class StoreConversationTest(unittest.TestCase):
         self.send_at(anchor,'Olá, posso ter mais informações?',ad=True)
         self.send_at(anchor+60,'Estou abrindo uma loja')
         c=self.contact();self.assertEqual((c['lead_profile'],c['qualification_state']),('Lojista','waiting_city'))
-        self.assertIn('cidade',self.sent[-1]['text']['body']);self.assertNotIn('Pará',self.sent[-1]['text']['body'])
+        self.assertIn('cidade',fixtures.sent_text(self.sent[-1]));self.assertNotIn('Pará',fixtures.sent_text(self.sent[-1]))
         self.send_at(anchor+120,'Gaspar SC')
         c=self.contact()
         self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id'],c['stage']),('Lojista','Gaspar','SC','chai','Novo contato'))
-        self.assertEqual(self.sent[-1]['text']['body'],COMPLETION)
+        self.assertEqual(fixtures.sent_text(self.sent[-1]),COMPLETION)
         count=len(self.sent)
         for at in (anchor+20*60,anchor+3*3600,anchor+8*3600):
             with patch('qualification.time.time',return_value=at):self.drain()
@@ -100,7 +100,7 @@ class StoreConversationTest(unittest.TestCase):
         self.send_at(anchor+89*60,'Para loja')
         c=self.contact()
         self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id']),('Lojista','Gaspar','SC','chai'))
-        self.assertEqual(self.sent[-1]['text']['body'],COMPLETION)
+        self.assertEqual(fixtures.sent_text(self.sent[-1]),COMPLETION)
         count=len(self.sent)
         self.send_at(anchor+90*60,'Estou abrindo')
         self.send_at(anchor+91*60,'LOJA')
@@ -113,10 +113,10 @@ class StoreConversationTest(unittest.TestCase):
         with database(self.app) as db:
             self.assertEqual(db.execute('SELECT state_text FROM qualification_progress WHERE contact_id=?',(c['id'],)).fetchone()[0],'')
         self.receive('Sou de Santa Catarina');self.drain()
-        self.assertIn('cidade',self.sent[-1]['text']['body']);self.assertIn('Santa Catarina',self.sent[-1]['text']['body'])
+        self.assertIn('cidade',fixtures.sent_text(self.sent[-1]));self.assertIn('Santa Catarina',fixtures.sent_text(self.sent[-1]))
         self.receive('Gaspar');self.drain()
         c=self.contact();self.assertEqual((c['city'],c['state'],c['owner_id']),('Gaspar','SC','chai'))
-        self.assertEqual(self.sent[-1]['text']['body'],COMPLETION)
+        self.assertEqual(fixtures.sent_text(self.sent[-1]),COMPLETION)
 
     def test_unrecognized_store_answer_in_received_history_can_be_used_on_next_customer_message(self):
         anchor=time.time()+1
@@ -125,7 +125,7 @@ class StoreConversationTest(unittest.TestCase):
         self.send_at(anchor+30*60,'Gaspar SC')
         c=self.contact()
         self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id']),('Lojista','Gaspar','SC','chai'))
-        self.assertEqual(len(self.sent),1);self.assertEqual(self.sent[0]['text']['body'],COMPLETION)
+        self.assertEqual(len(self.sent),1);self.assertEqual(fixtures.sent_text(self.sent[0]),COMPLETION)
 
     def test_latest_explicit_profile_and_denial_take_precedence_over_older_store_answer(self):
         anchor=time.time()+1
@@ -147,11 +147,11 @@ class StoreConversationTest(unittest.TestCase):
         self.send_at(anchor,'Olá, posso ter mais informações?',ad=True)
         self.send_at(anchor+60,'Prô meu uso')
         self.assertEqual(self.contact()['lead_profile'],'Consumidor Final')
-        self.assertIn('cidade',self.sent[-1]['text']['body'])
+        self.assertIn('cidade',fixtures.sent_text(self.sent[-1]))
         self.send_at(anchor+4*3600+42*60,'Cláudio Minas Gerais')
         c=self.contact()
         self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id']),('Consumidor Final','Cláudio','MG','grasi'))
-        self.assertEqual(self.sent[-1]['text']['body'],COMPLETION)
+        self.assertEqual(fixtures.sent_text(self.sent[-1]),COMPLETION)
         count=len(self.sent)
         self.send_at(anchor+4*3600+43*60,'A partir de qtas peças pra sair no valor de atacado')
         self.assertEqual(self.contact()['lead_profile'],'Consumidor Final');self.assertEqual(len(self.sent),count)
@@ -165,7 +165,7 @@ class StoreConversationTest(unittest.TestCase):
         self.send_at(anchor+5*3600,'Cláudio Minas Gerais')
         c=self.contact()
         self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id']),('Consumidor Final','Cláudio','MG','grasi'))
-        self.assertEqual(len(self.sent),1);self.assertEqual(self.sent[0]['text']['body'],COMPLETION)
+        self.assertEqual(len(self.sent),1);self.assertEqual(fixtures.sent_text(self.sent[0]),COMPLETION)
 
     def test_store_classification_does_not_admit_organic_contacts(self):
         self.enable();self.receive('Estou abrindo uma loja em Gaspar SC');self.drain()

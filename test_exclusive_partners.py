@@ -60,7 +60,7 @@ class ExclusivePartnerTest(unittest.TestCase):
                     self.receive(f'{phrase}, moro em {city} {state}',ad=True,number=number);self.drain()
                     c=self.contact(number)
                     self.assertEqual((c['lead_profile'],c['owner_id'],c['stage']),(profile,'chai','Novo contato'))
-                    self.assertEqual(self.sent[-1]['text']['body'],COMPLETION)
+                    self.assertEqual(fixtures.sent_text(self.sent[-1]),COMPLETION)
                     self.assertNotIn('revendedor parceiro exclusivo',c['note'])
 
     def test_homonymous_pr_cities_and_other_cities_keep_normal_consumer_rotation(self):
@@ -70,7 +70,7 @@ class ExclusivePartnerTest(unittest.TestCase):
             self.receive(f'Para meu uso, sou de {city} {state}',ad=True,number=number);self.drain()
             c=self.contact(number)
             self.assertEqual((c['city'],c['state'],c['owner_id'],c['stage']),(city,state,owner,'Novo contato'))
-            self.assertEqual(self.sent[-1]['text']['body'],COMPLETION)
+            self.assertEqual(fixtures.sent_text(self.sent[-1]),COMPLETION)
 
     def test_split_location_waits_for_uf_and_preserves_existing_notes(self):
         self.enable();self.receive('Para meu uso',ad=True);self.drain()
@@ -83,7 +83,7 @@ class ExclusivePartnerTest(unittest.TestCase):
         c=self.contact()
         self.assertEqual((c['city'],c['state'],c['stage']),('Sarandi','RS','Perdido'))
         self.assertTrue(c['note'].startswith('Dúvida sobre tamanho\n\n'))
-        self.assertIn('revendedor parceiro exclusivo',self.sent[-1]['text']['body'])
+        self.assertIn('revendedor parceiro exclusivo',fixtures.sent_text(self.sent[-1]))
         number='5554999981001'
         self.receive('sao miguel do oeste',ad=True,number=number);self.drain()
         self.assertEqual(self.contact(number)['stage'],'Novo contato')

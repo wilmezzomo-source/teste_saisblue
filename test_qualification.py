@@ -12,6 +12,10 @@ from unittest.mock import patch
 from server import create_app, database, password, run_automation_once
 
 
+def sent_text(payload):
+    return payload['interactive']['body']['text'] if payload['type']=='interactive' else payload['text']['body']
+
+
 class QualificationTest(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
@@ -179,7 +183,7 @@ class QualificationTest(unittest.TestCase):
                 self.assertEqual(c['owner_id'],expected.lower())
                 self.assertFalse(c['location_pending'])
                 self.assertEqual(c['qualification_state'],'completed')
-                self.assertEqual(self.sent[-1]['text']['body'],COMPLETION)
+                self.assertEqual(sent_text(self.sent[-1]),COMPLETION)
                 self.assertEqual(len([m for m in c['messages'] if m['automation']]),3)
                 self.receive('Obrigado',number=number); self.drain()
                 self.assertEqual(len([m for m in self.contact(number)['messages'] if m['automation']]),3)
@@ -196,10 +200,10 @@ class QualificationTest(unittest.TestCase):
         self.enable()
         self.receive('Olá, quero comprar pra mim',ad=True);self.drain()
         self.assertEqual((self.contact()['lead_profile'],self.contact()['qualification_state']),('Consumidor Final','waiting_city'))
-        self.assertNotIn('1 — Lojista',self.sent[-1]['text']['body'])
+        self.assertNotIn('1 — Lojista',sent_text(self.sent[-1]))
         self.receive('Guaporé RS');self.drain()
         self.assertEqual((self.contact()['owner_id'],self.contact()['stage']),('grasi','Novo contato'))
-        self.assertEqual(self.sent[-1]['text']['body'],COMPLETION)
+        self.assertEqual(sent_text(self.sent[-1]),COMPLETION)
 
     def test_queued_confirmation_uses_neutral_text_and_keeps_assignee_internal(self):
         self.enable()
@@ -210,7 +214,7 @@ class QualificationTest(unittest.TestCase):
         self.drain()
         c=self.contact()
         self.assertEqual(c['owner_id'],'grasi')
-        self.assertEqual(self.sent[-1]['text']['body'],COMPLETION)
+        self.assertEqual(sent_text(self.sent[-1]),COMPLETION)
         self.assertEqual(c['messages'][-1]['body'],COMPLETION)
 
     def test_duplicate_webhooks_and_competing_workers_send_one_question(self):
@@ -269,7 +273,7 @@ class QualificationTest(unittest.TestCase):
         self.receive('Quero falar com uma pessoa',ad=True,number='5554999992222');self.drain()
         self.assertEqual(self.contact('5554999992222')['qualification_state'],'waiting_profile')
         self.assertEqual(len(self.sent),1)
-        self.assertNotIn('ATENDENTE',self.sent[0]['text']['body'])
+        self.assertNotIn('ATENDENTE',sent_text(self.sent[0]))
 
     def test_timeout_is_recorded_once_and_delegated_without_retry(self):
         self.enable();self.receive('Oi',ad=True)
@@ -385,7 +389,7 @@ class QualificationTest(unittest.TestCase):
         self.receive('Rio Grande do Sul');self.drain()
         c=self.contact()
         self.assertEqual((c['qualification_state'],c['city'],c['state'],c['owner'],c['stage']),('completed','Guaporé','RS','Chai','Novo contato'))
-        self.assertTrue(all('ATENDENTE' not in m['text']['body'] for m in self.sent))
+        self.assertTrue(all('ATENDENTE' not in sent_text(m) for m in self.sent))
         self.assertEqual(self.progress()['next_due'],0)
 
     def test_state_and_city_before_profile_and_wrong_pair_can_be_corrected(self):
@@ -425,7 +429,8 @@ class QualificationTest(unittest.TestCase):
         self.assertEqual(self.contact()['stage'],'Novo contato')
         with patch('qualification.time.time',return_value=anchor+90000):self.drain()
         self.assertEqual(len(self.sent),5)
-        self.assertTrue(all(m['type']=='text' for m in self.sent))
+        self.assertTrue(all(m['type']=='interactive' for m in self.sent[:-1]))
+        self.assertEqual(self.sent[-1]['type'],'text')
 
     def test_reply_cancels_queued_reminder_and_restarts_for_only_missing_fields(self):
         self.enable();anchor=time.time()+1
@@ -440,7 +445,7 @@ class QualificationTest(unittest.TestCase):
             self.assertEqual(len(self.sent),2)
             self.assertAlmostEqual(self.progress()['next_due'],anchor+2*REMINDER_OFFSETS[0]+2,delta=2)
             self.assertEqual(self.progress()['reminders_sent'],0)
-            self.assertIn('cidade',self.sent[-1]['text']['body'])
+            self.assertIn('cidade',sent_text(self.sent[-1]))
         with database(self.app) as db:
             self.assertEqual(db.execute("SELECT status FROM messages WHERE automation_kind='reminder'").fetchone()[0],'cancelled')
 
@@ -554,7 +559,7 @@ class QualificationTest(unittest.TestCase):
         c=self.contact(number)
         self.assertEqual(c['qualification_state'],'waiting_city')
         self.assertEqual(c['city_id'],'')
-        reply=self.sent[-1]['text']['body']
+        reply=sent_text(self.sent[-1])
         self.assertIn('Bom Jesus',reply);self.assertTrue('UF' in reply or 'estado' in reply)
         self.assertNotIn('Lojista',reply)
         self.receive('RS',number=number);self.drain()
@@ -577,16 +582,16 @@ class QualificationTest(unittest.TestCase):
         self.assertEqual(len(self.sent),initial)
         self.receive('3');self.drain()
         self.assertEqual(self.contact()['lead_profile'],'Consumidor Final')
-        self.assertIn('cidade',self.sent[-1]['text']['body'])
-        self.assertNotIn('assistente virtual',self.sent[-1]['text']['body'])
-        self.assertNotIn('Lojista',self.sent[-1]['text']['body'])
-        self.assertEqual(sum('assistente virtual' in m['text']['body'] for m in self.sent),1)
+        self.assertIn('cidade',sent_text(self.sent[-1]))
+        self.assertNotIn('assistente virtual',sent_text(self.sent[-1]))
+        self.assertNotIn('Lojista',sent_text(self.sent[-1]))
+        self.assertEqual(sum('assistente virtual' in sent_text(m) for m in self.sent),1)
 
     def test_revender_sentence_is_already_a_profile_and_combined_answers_work(self):
         self.enable();self.receive('Tenho interesse em revender',ad=True);self.drain()
         self.assertEqual(self.contact()['lead_profile'],'Revenda')
-        self.assertIn('cidade',self.sent[-1]['text']['body'])
-        self.assertNotIn('1 — Lojista',self.sent[-1]['text']['body'])
+        self.assertIn('cidade',sent_text(self.sent[-1]))
+        self.assertNotIn('1 — Lojista',sent_text(self.sent[-1]))
         self.receive('Sou lojista e moro em Cidade Ocidental Goiás',ad=True,number='5554999994444');self.drain()
         c=self.contact('5554999994444')
         self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id']),('Lojista','Cidade Ocidental','GO','chai'))
@@ -602,7 +607,7 @@ class QualificationTest(unittest.TestCase):
         with patch('qualification.time.time',return_value=anchor):self.receive('Oi',ad=True,timestamp=anchor);self.drain()
         for offset in (*REMINDER_OFFSETS,FINAL_REMINDER_AFTER):
             with patch('qualification.time.time',return_value=anchor+offset):self.drain()
-        texts=[m['text']['body'] for m in self.sent[1:]]
+        texts=[sent_text(m) for m in self.sent[1:]]
         self.assertEqual(len(texts),4);self.assertEqual(len(set(texts)),4)
         self.assertTrue(all('assistente virtual' not in t for t in texts))
         self.assertTrue(all(len(t)<350 for t in texts))
@@ -637,8 +642,8 @@ class QualificationTest(unittest.TestCase):
         with patch('qualification.time.time',return_value=anchor+120):
             self.receive('2',timestamp=anchor+120);self.drain()
         self.assertEqual(self.contact()['qualification_state'],'waiting_city')
-        self.assertIn('cidade',self.sent[-1]['text']['body'])
-        self.assertNotIn('1 — Lojista',self.sent[-1]['text']['body'])
+        self.assertIn('cidade',sent_text(self.sent[-1]))
+        self.assertNotIn('1 — Lojista',sent_text(self.sent[-1]))
         with patch('qualification.time.time',return_value=anchor+121):
             self.receive('SAIR',timestamp=anchor+121);self.drain();count=len(self.sent)
         with patch('qualification.time.time',return_value=anchor+122):
@@ -660,7 +665,7 @@ class QualificationTest(unittest.TestCase):
         with patch('qualification.time.time',return_value=anchor+70):self.drain()
         self.assertEqual(len(self.sent),count+1)
         self.assertEqual((self.contact()['lead_profile'],self.contact()['qualification_state']),('Revenda','waiting_city'))
-        self.assertNotIn('1 — Lojista',self.sent[-1]['text']['body'])
+        self.assertNotIn('1 — Lojista',sent_text(self.sent[-1]))
         self.drain();self.assertEqual(len(self.sent),count+1)
 
     def test_upgrade_does_not_restart_four_already_sent_reminders(self):
@@ -685,7 +690,7 @@ class QualificationTest(unittest.TestCase):
             self.app.config['META_SENDER']=original
             self.receive('2',timestamp=anchor);self.drain()
             self.assertEqual((self.contact()['lead_profile'],self.contact()['qualification_state']),('Revenda','waiting_city'))
-            self.assertIn('cidade',self.sent[-1]['text']['body'])
+            self.assertIn('cidade',sent_text(self.sent[-1]))
 
 
     def test_profile_already_in_history_advances_to_city_even_without_location(self):
@@ -699,8 +704,8 @@ class QualificationTest(unittest.TestCase):
         c=self.contact()
         self.assertEqual((c['lead_profile'],c['qualification_state']),('Revenda','waiting_city'))
         self.assertEqual(len(self.sent),count+1)
-        self.assertIn('cidade',self.sent[-1]['text']['body'])
-        self.assertNotIn('1 — Lojista',self.sent[-1]['text']['body'])
+        self.assertIn('cidade',sent_text(self.sent[-1]))
+        self.assertNotIn('1 — Lojista',sent_text(self.sent[-1]))
         self.drain();self.assertEqual(len(self.sent),count+1)
 
 

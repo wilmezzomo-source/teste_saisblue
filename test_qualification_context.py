@@ -27,7 +27,7 @@ class ContextualQualificationTest(unittest.TestCase):
     def progress(self, number='5554999991111'):
         with database(self.app) as db:return db.execute('SELECT * FROM qualification_progress WHERE contact_id=?',(self.row(number)['id'],)).fetchone()
 
-    def text(self):return self.sent[-1]['text']['body']
+    def text(self):return fixtures.sent_text(self.sent[-1])
 
     def tick(self, at):
         with patch('qualification.time.time',return_value=at):self.drain()

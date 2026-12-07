@@ -7,6 +7,7 @@ import time
 from qualification_location import (normalize, parse_city, accumulate_location, display_city,
                                     CITY_LOOKUP, CITY_NAMES, STATE_NAMES, STATE_ALIASES)
 from notifications import notify_assigned
+from qualification_menu import profile_menu
 from qualification_dialogue import (LABEL_PROFILE, LABEL_WAIT, is_label_interest, conversation_location,
     conversational_reply, answer_intent, label_details, label_complete, label_question, label_note, merge_managed_note)
 
@@ -51,7 +52,7 @@ def parse_profile(body):
     # Opening a shop describes the business; an explicit personal-use purpose
     # below can still take precedence over that description.
     store_answer=bool(re.fullmatch(r'(?:(?:para|pra|p) )?(?:(?:a|minha|uma|nova) )?(?:loja|lojinha)(?: (?:fisica|online|virtual|nova|de roupas))?',value))
-    personal_answer=bool(re.fullmatch(r'(?:para|pra|p) (?:o |meu )?uso',value))
+    personal_answer=bool(re.fullmatch(r'(?:(?:para|pra|p|pro) )?(?:o |meu )?uso',value))
     aliases = {
         'Lojista': ('lojista', 'tenho loja', 'tenho uma loja', 'possuo loja', 'possuo uma loja'),
         'Revenda': ('revenda','revendedor','revendedora','quero revender','revendo','revender'),
@@ -634,6 +635,30 @@ def seed_legacy_timers(db,current):
         GROUP BY c.id''',(current+REMINDER_OFFSETS[0],FINAL_REMINDER_AFTER))
 
 
+def use_answer_before_reminder(db,c,progress,last,audit):
+    """Check only this already due contact; keep the existing reminder limit."""
+    if c['lead_profile'] or c['qualification_state']!='waiting_profile':return False
+    history=db.execute("SELECT body FROM messages WHERE contact_id=? AND direction='in' AND channel='meta' AND created BETWEEN ? AND ? ORDER BY created DESC,rowid DESC LIMIT 32",
+                       (c['id'],last-WINDOW,last)).fetchall()
+    for message in history:
+        value=normalize(message['body'])
+        stopped=value in ('parar','pare','sair','cancelar','stop') or re.search(r'\bnao (?:quero|desejo) (?:mais |receber )?mensagens\b',value)
+        if stopped:
+            handover(db,c['id'],audit,'Cliente pediu para interromper mensagens automáticas');return True
+        profile=parse_profile(message['body'])
+        if profile and profile!=LABEL_PROFILE:
+            process_answer(db,c['id'],'profile-before-reminder:'+progress['cycle'],profile,last,audit)
+            updated=db.execute('SELECT lead_profile,qualification_state FROM contacts WHERE id=?',(c['id'],)).fetchone()
+            if not updated['lead_profile']:return False
+            if updated['qualification_state'] in ('waiting_profile','waiting_city'):
+                count=min(progress['reminders_sent']+1,len(REMINDER_OFFSETS)+1)
+                db.execute('UPDATE qualification_progress SET reminders_sent=?,next_due=0 WHERE contact_id=?',(count,c['id']))
+            audit(db,'Perfil aproveitado antes da retomada',c['id'],{'perfil':profile},actor='Assistente Sais Blue')
+            return True
+        if profile==LABEL_PROFILE or rejects_profile(message['body']):break
+    return False
+
+
 def schedule_reminder(db, audit, *, legacy=True):
     """One durable timer per unanswered question; no catch-up message bursts."""
     if not settings(db)['enabled']:
@@ -652,6 +677,7 @@ def schedule_reminder(db, audit, *, legacy=True):
         db.execute("UPDATE qualification_progress SET next_due=0,closed_reason='window_closed' WHERE contact_id=?",(c['id'],))
         audit(db,'Retomadas aguardam nova mensagem do cliente',c['id'],{'motivo':'Janela de 24 horas encerrada'},actor='Assistente Sais Blue')
         return
+    if use_answer_before_reminder(db,c,progress,last,audit):return
     final_at=progress['anchor']+FINAL_REMINDER_AFTER
     final=current>=final_at or progress['reminders_sent']>=len(REMINDER_OFFSETS)
     if not final and current>=final_at-MIN_REMINDER_GAP:
@@ -734,7 +760,8 @@ def process_outbox(app, connect, transmit, audit):
             handover(db, c['id'], audit, 'Credenciais de envio indisponíveis')
             return True
         db.execute("UPDATE messages SET status='sending',send_started=? WHERE id=? AND status='queued'", (time.time(), row['id']))
-    result = transmit(app, c['phone'], row['body'])
+    body=profile_menu(row['body']) if row['automation_step']=='waiting_profile' and row['automation_kind']!='final' else row['body']
+    result = transmit(app, c['phone'], body)
     with app.app_context(), connect(app) as db:
         db.execute('BEGIN IMMEDIATE')
         db.execute('UPDATE messages SET status=?,external_id=?,error_code=?,error_detail=? WHERE id=?', (*result, row['id']))

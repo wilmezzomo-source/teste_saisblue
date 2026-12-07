@@ -26,6 +26,7 @@ from sqlite_context import connection
 from notifications import notify_created, notify_assigned, notify_restored
 from web_push import public_key as push_public_key, validate_subscription
 from qualification import PROFILES, ACTIVE_STEPS, is_ad_referral, settings as qualification_settings, process_answer, process_outbox, handover
+from qualification_menu import incoming_body
 from phone_numbers import manual_phone, phone_identity, legacy_brazil_variants
 import followups
 import sales
@@ -34,7 +35,7 @@ import workspace
 ROOT = Path(__file__).parent
 STAGES = ['Novo contato', 'Em atendimento', 'Negociação', 'Ganho', 'Perdido']
 SESSION_TTL = 12 * 3600
-RELEASE = '2026.12.03.2'
+RELEASE = '2026.12.07.1'
 
 
 class Problem(Exception):
@@ -260,7 +261,8 @@ def meta_failure(code):
 
 def transmit_meta(app, number, body):
     url = f"https://graph.facebook.com/{app.config['META_API_VERSION']}/{app.config['META_PHONE_NUMBER_ID']}/messages"
-    payload = json.dumps({'messaging_product':'whatsapp','to':number,'type':'text','text':{'body':body}}).encode()
+    content={'type':'interactive','interactive':body['interactive']} if isinstance(body,dict) else {'type':'text','text':{'body':body}}
+    payload = json.dumps({'messaging_product':'whatsapp','to':number,**content}).encode()
     req = urllib.request.Request(url, data=payload, headers={'Authorization':'Bearer '+app.config['META_ACCESS_TOKEN'],'Content-Type':'application/json'})
     external_id, result_status, code = None, 'uncertain', None
     try:
@@ -1118,7 +1120,7 @@ def create_app(config=None):
                         continue
                     names = {c['wa_id']: c.get('profile', {}).get('name', c['wa_id']) for c in value.get('contacts', [])}
                     for m in value.get('messages', []):
-                        body = m.get('text', {}).get('body') or '[' + m.get('type', 'mensagem') + ': mídia recebida; visualização ainda indisponível]'
+                        body = incoming_body(m)
                         cid = ingest(db, m['from'], names.get(m['from']), body, m['id'], m.get('referral'), 'Anúncio Meta' if is_ad_referral(m.get('referral')) else 'WhatsApp', timestamp=m.get('timestamp'))
                         if cid:
                             created = min(float(m['timestamp']), now()) if m.get('timestamp') else now()

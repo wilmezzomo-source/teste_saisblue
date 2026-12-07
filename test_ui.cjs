@@ -87,7 +87,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   await member.goto(base + "/");
   await member.waitForURL(url=>url.pathname==="/login");
   await login(admin, "admin@example.test", secret);
-  await admin.locator("#release-version").filter({hasText:"2026.12.03.2"}).waitFor();
+  await admin.locator("#release-version").filter({hasText:"2026.12.07.1"}).waitFor();
   assert.equal(await admin.locator("#new-contact").isVisible(), true);
   const appManifest=await admin.evaluate(async()=>(await fetch('/manifest.webmanifest')).json());
   assert.equal(appManifest.display,'standalone');
@@ -378,7 +378,8 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   await admin.screenshot({path:__dirname+'/preview-automation.png',fullPage:true});
   let serial=0;
   async function whatsapp(body,ad=false,number='5554999997444',timestamp=Date.now()/1000) {
-    const message={id:'ui-qualification-'+(++serial),from:number,type:'text',text:{body},timestamp:String(timestamp)};
+    const content=typeof body==='object'?{type:'interactive',interactive:body}:{type:'text',text:{body}};
+    const message={id:'ui-qualification-'+(++serial),from:number,...content,timestamp:String(timestamp)};
     if(ad) message.referral={source_type:'ad',source_id:'ui-ad-fixture'};
     const raw=JSON.stringify({entry:[{changes:[{value:{metadata:{phone_number_id:'ui-fixture-phone'},contacts:[{wa_id:number,profile:{name:'Lead qualificado UI'}}],messages:[message]}}]}]});
     const signature='sha256='+crypto.createHmac('sha256','ui-fixture-secret').update(raw).digest('hex');
@@ -391,7 +392,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
     const data=await fetch('/api/contacts').then(r=>r.json());
     return data.contacts.find(c=>c.phone==='5554999997444')?.messages.some(m=>m.automation && m.status==='accepted' && m.body.includes('assistente virtual'));
   });
-  await whatsapp('Revenda');
+  await whatsapp({type:'list_reply',list_reply:{id:'saisblue:profile:reseller',title:'Revenda'}});
   await admin.waitForFunction(async()=>{
     const data=await fetch('/api/contacts').then(r=>r.json());
     return data.contacts.find(c=>c.phone==='5554999997444')?.messages.some(m=>m.automation && m.status==='accepted' && m.body.includes('De qual cidade'));

@@ -1,6 +1,8 @@
 # Sais Blue CRM — equipe e WhatsApp
 
-## Aplicativo único para atualizar — 2026.12.03.2
+## Aplicativo único para atualizar — 2026.12.07.1
+
+**Menu de perfil no WhatsApp:** o cliente toca em Selecionar perfil e escolhe Lojista, Revenda ou Consumidor Final. A escolha é salva no card e o atendimento segue para a localização. Respostas escritas continuam aceitas, incluindo “Uso” isolado, corrigindo a pergunta repetida da conversa relatada. Retomadas já agendadas conferem o histórico antes de perguntar um perfil informado. Veja [MENU-PERFIL-WHATSAPP.md](MENU-PERFIL-WHATSAPP.md).
 
 **Revendedor exclusivo por cidade:** consumidores finais de 11 municípios confirmados no RS/SC são orientados a comprar diretamente com o revendedor parceiro local. O card vai para Perdido com o motivo nas Observações, sem distribuição para Grasi/Maria nem novas retomadas. Lojistas e revendas mantêm Chai. Lista e detalhes em [REVENDEDORES-EXCLUSIVOS.md](REVENDEDORES-EXCLUSIVOS.md).
 
