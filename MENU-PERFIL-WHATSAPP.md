@@ -28,5 +28,10 @@ Use **Sais Blue CRM → Atualizar e abrir CRM** no servidor, confirme **2026.12.
 - Conversa reproduzida com “Uso” repetido no mesmo minuto e no dia seguinte: salva Consumidor Final, pede somente a cidade e conclui com a distribuição correta. Retomada já agendada aproveita “Uso” recebido antes da correção sem aumentar o limite da sequência.
 - Reinício, webhook duplicado, conversa comum fora do CRM, intervenção humana, janela expirada, envio incerto, negativa recente e revendedor exclusivo foram verificados.
 - Chromium: escolha de Revenda por webhook de menu entra no card e segue para a cidade; os demais fluxos do CRM também passaram. Sintaxe JavaScript e service worker conferidos.
+- [Verificação no Windows](https://github.com/wilmezzomo-source/teste_saisblue/actions/runs/47820100016): concluída com sucesso, incluindo 259 testes, compilação do aplicativo, ciclo de atualização/reinício e service worker.
+- Pacote imutável: `e33638f12c3d8269432bbf231db979563081b965`; 171 arquivos e 3.839.022 bytes. Todos os arquivos foram comparados com o código publicado, sem banco ou credenciais.
+- SHA-256: `269197597e7a5833b3e07727cdae2521864fd69992384accfd3614bf92c7afd9`.
+
+A execução Windows acima antecedeu a ativação do manifesto 2026.12.07.1; o teste de instalação pelo canal ainda consultou a versão 2026.12.03.2. O pacote novo teve conteúdo e integridade conferidos separadamente.
 
 As verificações usam dados fictícios e o envio Meta é simulado. O formato e o processamento foram testados; a exibição do menu no aparelho e a entrega pelo número oficial precisam ser observadas depois de atualizar o servidor. Nenhuma mensagem foi enviada a clientes reais durante os testes.
