@@ -27,6 +27,7 @@ from notifications import notify_created, notify_assigned, notify_restored
 from web_push import public_key as push_public_key, validate_subscription
 from qualification import PROFILES, ACTIVE_STEPS, is_ad_referral, settings as qualification_settings, process_answer, process_outbox, handover
 from qualification_menu import incoming_body
+from qualification_team import apply_grasi_transition, transition_status
 from phone_numbers import manual_phone, phone_identity, legacy_brazil_variants
 import followups
 import sales
@@ -35,7 +36,7 @@ import workspace
 ROOT = Path(__file__).parent
 STAGES = ['Novo contato', 'Em atendimento', 'Negociação', 'Ganho', 'Perdido']
 SESSION_TTL = 12 * 3600
-RELEASE = '2026.12.07.1'
+RELEASE = '2026.12.09.1'
 
 
 class Problem(Exception):
@@ -210,6 +211,7 @@ def init_db(app):
                 db.execute('UPDATE contacts SET ad_origin=1 WHERE id=?', (row['id'],))
         workspace.init(db,RELEASE)
         repair_maria_display_name(db)
+        apply_grasi_transition(db)
 
 
 def audit(db, action, cid=None, details=None, actor=None):
@@ -608,6 +610,7 @@ def create_app(config=None):
                 raise Problem('Pessoa não encontrada.', 404)
             db.execute('DELETE FROM sessions WHERE user_id=?', (d.get('id'),))
             audit(db, 'Acesso alterado', details={'user_id': d.get('id'), 'active': active})
+            apply_grasi_transition(db)
         return jsonify(ok=True)
 
     @app.post('/api/team/reset')
@@ -1061,9 +1064,10 @@ def create_app(config=None):
         sending = bool(receive and app.config['META_ACCESS_TOKEN'])
         with database(app) as db:
             automation = qualification_settings(db)
+            transition = transition_status(db) if g.user['role']=='admin' else None
         return jsonify(version=RELEASE, mode='Equipe Sais Blue', webhook_configured=receive, sending_configured=sending,
                        connection_verified=False, simulation=app.config['ALLOW_SIMULATION'] and g.user['role'] == 'admin', ads_only=True,
-                       manual_contacts_enabled=True, automation=automation, lead_profiles=PROFILES,
+                       manual_contacts_enabled=True, automation=automation, lead_profiles=PROFILES, team_transition=transition,
                        own_opportunities_only=g.user['role'] != 'admin', team_url=app.config['ACCESS_URL'] or app.config['APP_URL'] or request.host_url.rstrip('/'),access_url=app.config['ACCESS_URL'])
 
     @app.post('/api/automation')
@@ -1071,28 +1075,31 @@ def create_app(config=None):
         admin()
         d = data()
         enabled, mode, owners = d.get('enabled'), d.get('assignment_mode', 'regional'), d.get('regional_owners', {})
-        if not isinstance(enabled, bool) or mode not in ('manual', 'regional') or not isinstance(owners, dict) or any(not isinstance(owners.get(p,''),str) for p in ('chai','grasi','maria')):
+        if not isinstance(enabled, bool) or mode not in ('manual', 'regional') or not isinstance(owners, dict) or any(not isinstance(owners.get(p,''),str) for p in ('chai','maria')):
             raise Problem('Configuração de qualificação inválida.')
         with database(app) as db:
             db.execute('BEGIN IMMEDIATE')
             owners=dict(owners)
-            if 'maria' not in owners:owners['maria']=qualification_settings(db)['regional_owners'].get('maria','')
+            previous=qualification_settings(db).get('regional_owners',{})
+            if 'maria' not in owners:owners['maria']=previous.get('maria','')
+            owners['grasi']=previous.get('grasi','')
             if enabled and mode == 'regional':
-                if any(not db.execute('SELECT 1 FROM users WHERE id=? AND active=1', (owners.get(p,''),)).fetchone() for p in ('chai','grasi','maria')):
-                    raise Problem('Selecione as contas ativas de Chai, Grasi e Maria para a distribuição.')
-                if owners['grasi']==owners['maria']:
-                    raise Problem('Grasi e Maria precisam ser contas diferentes para alternar os consumidores finais.')
+                if any(not db.execute('SELECT 1 FROM users WHERE id=? AND active=1', (owners.get(p,''),)).fetchone() for p in ('chai','maria')):
+                    raise Problem('Selecione as contas ativas de Chai e Maria para a distribuição.')
+                if owners['chai']==owners['maria']:
+                    raise Problem('Chai e Maria precisam ser contas diferentes para a distribuição por perfil.')
             if enabled and not (app.config['META_ACCESS_TOKEN'] and app.config['META_PHONE_NUMBER_ID']):
                 raise Problem('Configure as credenciais de envio antes de ativar o atendimento automático.')
             config = {'enabled':enabled,'assignment_mode':mode,'regional_owners':{p:owners.get(p,'') for p in ('chai','grasi','maria')}}
             db.execute("INSERT INTO crm_settings VALUES('qualification',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (json.dumps(config),))
             repair_maria_display_name(db)
+            transition=apply_grasi_transition(db)
             if not enabled:
                 for c in db.execute("SELECT id FROM contacts WHERE qualification_state IN ('waiting_profile','waiting_city','waiting_label')").fetchall():
                     handover(db, c['id'], audit, 'Atendimento automático desativado')
                 db.execute("UPDATE messages SET status='cancelled' WHERE automation=1 AND status='queued'")
             audit(db, 'Configuração do primeiro atendimento alterada', details=config)
-        return jsonify(ok=True, automation=config)
+        return jsonify(ok=True, automation=config, team_transition=transition)
 
     @app.get('/webhooks/whatsapp')
     def verify():

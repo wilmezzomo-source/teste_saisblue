@@ -42,7 +42,7 @@ class QualificationTest(unittest.TestCase):
         return self.client.post(path,json=fields,headers={'X-CSRF-Token':self.csrf})
 
     def enable(self):
-        result=self.post('/api/automation',{'enabled':True,'assignment_mode':'regional','regional_owners':{'chai':'chai','grasi':'grasi'}})
+        result=self.post('/api/automation',{'enabled':True,'assignment_mode':'regional','regional_owners':{'chai':'chai','maria':'maria'}})
         self.assertEqual(result.status_code,200,result.json)
 
     def payload(self, body='Olá', ad=False, number='5554999991111', timestamp=None):
@@ -178,7 +178,7 @@ class QualificationTest(unittest.TestCase):
                 self.receive(profile,number=number); self.drain()
                 self.receive(city+'/'+state,number=number); self.drain()
                 c=self.contact(number)
-                expected='Chai' if profile in ('Lojista','Revenda') else ('Grasi' if i%2==0 else 'Maria')
+                expected='Chai' if profile in ('Lojista','Revenda') else 'Maria'
                 self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner']),(profile,city,state,expected))
                 self.assertEqual(c['owner_id'],expected.lower())
                 self.assertFalse(c['location_pending'])
@@ -202,7 +202,7 @@ class QualificationTest(unittest.TestCase):
         self.assertEqual((self.contact()['lead_profile'],self.contact()['qualification_state']),('Consumidor Final','waiting_city'))
         self.assertNotIn('1 — Lojista',sent_text(self.sent[-1]))
         self.receive('Guaporé RS');self.drain()
-        self.assertEqual((self.contact()['owner_id'],self.contact()['stage']),('grasi','Novo contato'))
+        self.assertEqual((self.contact()['owner_id'],self.contact()['stage']),('maria','Novo contato'))
         self.assertEqual(sent_text(self.sent[-1]),COMPLETION)
 
     def test_queued_confirmation_uses_neutral_text_and_keeps_assignee_internal(self):
@@ -213,7 +213,7 @@ class QualificationTest(unittest.TestCase):
             db.execute("UPDATE messages SET body='Sua conversa foi direcionada para Grasi.' WHERE automation=1 AND status='queued' AND automation_step='completed'")
         self.drain()
         c=self.contact()
-        self.assertEqual(c['owner_id'],'grasi')
+        self.assertEqual(c['owner_id'],'maria')
         self.assertEqual(sent_text(self.sent[-1]),COMPLETION)
         self.assertEqual(c['messages'][-1]['body'],COMPLETION)
 
@@ -401,7 +401,7 @@ class QualificationTest(unittest.TestCase):
         for body in ['SP','São Paulo','uso próprio']:
             self.receive(body,number='5554999994444');self.drain()
         c=self.contact('5554999994444')
-        self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner']),('Consumidor Final','São Paulo','SP','Grasi'))
+        self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner']),('Consumidor Final','São Paulo','SP','Maria'))
 
     def test_reminder_intervals_final_cutoff_and_restart_deduplication(self):
         self.enable()
@@ -480,7 +480,7 @@ class QualificationTest(unittest.TestCase):
         self.assertEqual(self.contact('5554999994444')['qualification_state'],'human')
 
 
-    def test_shopkeepers_and_resellers_cover_every_state_and_consumers_use_rotation(self):
+    def test_shopkeepers_and_resellers_cover_every_state_and_consumers_go_to_maria(self):
         from qualification import STATE_NAMES
         for state in STATE_NAMES:
             self.assertEqual(routing_group('Lojista',state),'chai')
@@ -600,7 +600,7 @@ class QualificationTest(unittest.TestCase):
         self.enable();self.receive('Oi',ad=True);self.drain();self.receive('3');self.drain()
         for part in ['Rio','de','Janeiro']:
             self.receive(part);self.drain()
-        self.assertEqual((self.contact()['city'],self.contact()['state'],self.contact()['owner_id']),('Rio de Janeiro','RJ','grasi'))
+        self.assertEqual((self.contact()['city'],self.contact()['state'],self.contact()['owner_id']),('Rio de Janeiro','RJ','maria'))
 
     def test_four_reminders_are_distinct_short_and_never_repeat_intro(self):
         self.enable();anchor=time.time()+1

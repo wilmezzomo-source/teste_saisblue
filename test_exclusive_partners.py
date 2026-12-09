@@ -65,7 +65,7 @@ class ExclusivePartnerTest(unittest.TestCase):
 
     def test_homonymous_pr_cities_and_other_cities_keep_normal_consumer_rotation(self):
         self.enable()
-        for i,(city,state,owner) in enumerate((('Sarandi','PR','grasi'),('Tapejara','PR','maria'),('Guaporé','RS','grasi'))):
+        for i,(city,state,owner) in enumerate((('Sarandi','PR','maria'),('Tapejara','PR','maria'),('Guaporé','RS','maria'))):
             number=f'5554999980{i:03}'
             self.receive(f'Para meu uso, sou de {city} {state}',ad=True,number=number);self.drain()
             c=self.contact(number)

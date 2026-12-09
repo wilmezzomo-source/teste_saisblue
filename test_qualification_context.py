@@ -43,7 +43,7 @@ class ContextualQualificationTest(unittest.TestCase):
     def test_natural_profile_intent_and_location_inside_a_sentence(self):
         self.enable()
         for i,(body,profile,city,state,owner) in enumerate((
-            ('Bom dia! As peças são para meu uso, moro em Guaporé RS.','Consumidor Final','Guaporé','RS','grasi'),
+            ('Bom dia! As peças são para meu uso, moro em Guaporé RS.','Consumidor Final','Guaporé','RS','maria'),
             ('Quero começar a revender, sou de Cidade Ocidental Goiás.','Revenda','Cidade Ocidental','GO','chai'),
             ('Sou lojista, minha cidade é Florianópolis SC.','Lojista','Florianópolis','SC','chai'),
         )):

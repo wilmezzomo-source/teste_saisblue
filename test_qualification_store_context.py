@@ -56,7 +56,7 @@ class StoreConversationTest(unittest.TestCase):
         self.send_at(anchor+4*3600+30*60,'Apucarana/ Paraná')
         c=self.contact()
         self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id'],c['stage']),
-                         ('Consumidor Final','Apucarana','PR','grasi','Novo contato'))
+                         ('Consumidor Final','Apucarana','PR','maria','Novo contato'))
         self.assertEqual(c['qualification_state'],'completed')
         self.assertEqual(len(self.sent),1);self.assertEqual(fixtures.sent_text(self.sent[0]),COMPLETION)
         self.send_at(anchor+4*3600+52*60,'para uso próprio')
@@ -135,7 +135,7 @@ class StoreConversationTest(unittest.TestCase):
         self.send_at(anchor+700,'Para meu uso')
         self.assertEqual(self.contact()['lead_profile'],'Consumidor Final')
         self.send_at(anchor+800,'Gaspar SC')
-        self.assertEqual(self.contact()['owner_id'],'grasi')
+        self.assertEqual(self.contact()['owner_id'],'maria')
 
     def test_matching_state_confirmation_does_not_replace_the_city(self):
         city,state,place=conversation_location('Cidade Ocidental')
@@ -150,7 +150,7 @@ class StoreConversationTest(unittest.TestCase):
         self.assertIn('cidade',fixtures.sent_text(self.sent[-1]))
         self.send_at(anchor+4*3600+42*60,'Cláudio Minas Gerais')
         c=self.contact()
-        self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id']),('Consumidor Final','Cláudio','MG','grasi'))
+        self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id']),('Consumidor Final','Cláudio','MG','maria'))
         self.assertEqual(fixtures.sent_text(self.sent[-1]),COMPLETION)
         count=len(self.sent)
         self.send_at(anchor+4*3600+43*60,'A partir de qtas peças pra sair no valor de atacado')
@@ -164,7 +164,7 @@ class StoreConversationTest(unittest.TestCase):
         self.enable();self.drain();self.assertEqual(self.sent,[])
         self.send_at(anchor+5*3600,'Cláudio Minas Gerais')
         c=self.contact()
-        self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id']),('Consumidor Final','Cláudio','MG','grasi'))
+        self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id']),('Consumidor Final','Cláudio','MG','maria'))
         self.assertEqual(len(self.sent),1);self.assertEqual(fixtures.sent_text(self.sent[0]),COMPLETION)
 
     def test_store_classification_does_not_admit_organic_contacts(self):

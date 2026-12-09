@@ -1,6 +1,6 @@
 # Sais Blue CRM — equipe e WhatsApp
 
-## Aplicativo único para atualizar — 2026.12.07.1
+## Aplicativo único para atualizar — 2026.12.09.1
 
 **Menu de perfil no WhatsApp:** o cliente toca em Selecionar perfil e escolhe Lojista, Revenda ou Consumidor Final. A escolha é salva no card e o atendimento segue para a localização. Respostas escritas continuam aceitas, incluindo “Uso” isolado, corrigindo a pergunta repetida da conversa relatada. Retomadas já agendadas conferem o histórico antes de perguntar um perfil informado. Veja [MENU-PERFIL-WHATSAPP.md](MENU-PERFIL-WHATSAPP.md).
 
@@ -16,7 +16,7 @@
 
 **Nome da equipe:** a atualização corrige o e-mail exibido como nome na conta selecionada como Maria para **Maria Bresolin**. Em **Equipe → Editar nome**, o administrador também pode corrigir o nome de qualquer integrante, sem trocar e-mail, senha, carteira ou regra de distribuição. Veja [NOME-MARIA-E-EQUIPE.md](NOME-MARIA-E-EQUIPE.md).
 
-**Distribuição:** todo Lojista e toda Revenda, de qualquer estado, vão para Chai. Novos Consumidores Finais alternam entre Grasi e Maria, começando por Grasi; a sequência continua após reiniciar o CRM. Marca própria continua com Willian. Leads já atribuídos e cadastros manuais são preservados. Veja [DISTRIBUICAO-EQUIPE.md](DISTRIBUICAO-EQUIPE.md).
+**Distribuição e saída da Grasi:** novos consumidores finais vão somente para Maria, com a exceção dos municípios de revendedor exclusivo. Lojistas e revendas seguem com Chai; marca própria continua com Willian. A atualização transfere os cards da Grasi que não estão em Perdido: Lojistas/Revendas para Chai e os demais para Maria. Perdidos ficam intactos. O acesso da Grasi é desativado, e etapas, histórico, valores e datas de lembretes são preservados. Veja [DISTRIBUICAO-EQUIPE.md](DISTRIBUICAO-EQUIPE.md).
 
 **Sino e próxima chamada no card:** marque a caixinha do atendimento realizado, como D3, e a próxima data é calculada automaticamente. Chamadas vencidas recebem destaque vermelho e continuam na fila. O filtro de data foi simplificado para Hoje, Atrasados, Amanhã, 7 dias ou período. Ao marcar D14, D10 ou D7, o lembrete final fica em D30 para Lojista, D45 para Revenda ou D15 para Consumidor Final. Marcar o último retorno sem venda move o card para Perdido; desmarcar permite corrigir o registro e reabre apenas um encerramento automático ainda não alterado pela equipe. Leads de anúncio sem resposta ao assistente por 24h passam diretamente a Perdido com Sem Resposta; falhas de envio e atendimentos humanos são preservados. Acesso externo e WhatsApp preservados. Leia [RETORNOS-E-LEMBRETES.md](RETORNOS-E-LEMBRETES.md).
 
@@ -46,7 +46,7 @@ Versão própria para funil comercial e atendimento. O administrador original v�
 
 ## Qualificação e retomadas — 2026.11.10.1
 
-Sem opção ATENDENTE ou limite de duas respostas. Perfil, cidade e UF são acumulados entre mensagens, mantendo o card na coluna atual ao qualificar, atribuir ou assumir. Cidade Ocidental/GO e nomes que começam com Cidade são preservados. A UF é preenchida quando o nome do município tem uma única correspondência no Brasil; homônimos exigem confirmação de estado. Dados válidos do catálogo alimentam a localização e o perfil. Todo Lojista e toda Revenda vão para Chai. Consumidores Finais alternam entre Grasi e Maria.
+Sem opção ATENDENTE ou limite de duas respostas. Perfil, cidade e UF são acumulados entre mensagens, mantendo o card na coluna atual ao qualificar, atribuir ou assumir. Cidade Ocidental/GO e nomes que começam com Cidade são preservados. A UF é preenchida quando o nome do município tem uma única correspondência no Brasil; homônimos exigem confirmação de estado. Dados válidos do catálogo alimentam a localização e o perfil. Todo Lojista e toda Revenda vão para Chai. Consumidores Finais vão somente para Maria, exceto municípios de revendedor exclusivo.
 
 Até quatro retomadas: 20 minutos, 3 horas, 8 horas e 23h50 após a última mensagem do cliente, com textos diferentes e apenas o dado pendente. A apresentação não é repetida em mensagens de continuação. O prazo usa o horário assinado da mensagem recebida; sair/reiniciar o servidor não zera os registros. Sem template ou envio após 24h. Leia [QUALIFICACAO-E-RETOMADAS.md](QUALIFICACAO-E-RETOMADAS.md) e [VALIDACAO-ATENDIMENTO.md](VALIDACAO-ATENDIMENTO.md).
 
@@ -70,7 +70,7 @@ Consulte [ATUALIZACAO-ANUNCIOS-E-QUALIFICACAO.md](ATUALIZACAO-ANUNCIOS-E-QUALIFI
 
 - Novos contatos somente com origem de anúncio identificada pela Meta; continuações dos leads admitidos permanecem no histórico. Cadastros anteriores são preservados. Nova oportunidade permite inclusão manual explícita, com origem Manual e sem iniciar o robô. Apenas as próximas mensagens desse telefone são admitidas, além dos leads de anúncios.
 - Roteiro fixo opcional no WhatsApp para Lojista/Revenda/Consumidor Final e cidade/UF, com respostas persistidas, fila durável e pausa para atendimento humano. Ativar em Integrações após escolher as contas ativas da equipe.
-- Todo Lojista e toda Revenda → Chai. Consumidores Finais → Grasi e Maria, alternadamente.
+- Todo Lojista e toda Revenda → Chai. Consumidores Finais → Maria, exceto municípios de revendedor exclusivo.
 - Tag de perfil, filtro compartilhado entre as visões e resultados separados por perfil. Assumir/encaminhar atendimento pausa o roteiro.
 - Etapa Proposta enviada removida; cards antigos nela migram para Negociação com auditoria.
 

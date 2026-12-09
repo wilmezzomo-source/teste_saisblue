@@ -54,7 +54,7 @@ class ProfileMenuTest(unittest.TestCase):
             self.assertEqual([m for m in c['messages'] if m['direction']=='in'][-1]['body'],profile)
             self.receive('Guaporé RS',number=number);self.drain()
             c=self.contact(number)
-            self.assertEqual((c['stage'],c['owner_id']),('Novo contato','grasi' if profile=='Consumidor Final' else 'chai'))
+            self.assertEqual((c['stage'],c['owner_id']),('Novo contato','maria' if profile=='Consumidor Final' else 'chai'))
             self.assertEqual(fixtures.sent_text(self.sent[-1]),COMPLETION)
 
     def test_known_button_id_is_understood_and_consumer_exclusivity_is_preserved(self):
@@ -78,7 +78,7 @@ class ProfileMenuTest(unittest.TestCase):
         self.assertTrue(all('cidade' in fixtures.sent_text(m) for m in self.sent[1:]))
         self.send_at(anchor+19*3600+60,'Curitiba PR')
         c=self.contact()
-        self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id']),('Consumidor Final','Curitiba','PR','grasi'))
+        self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id']),('Consumidor Final','Curitiba','PR','maria'))
         self.assertEqual(fixtures.sent_text(self.sent[-1]),COMPLETION)
 
     def test_old_unrecognized_uso_is_used_only_when_its_existing_reminder_is_due(self):

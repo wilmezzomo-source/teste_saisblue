@@ -87,7 +87,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   await member.goto(base + "/");
   await member.waitForURL(url=>url.pathname==="/login");
   await login(admin, "admin@example.test", secret);
-  await admin.locator("#release-version").filter({hasText:"2026.12.07.1"}).waitFor();
+  await admin.locator("#release-version").filter({hasText:"2026.12.09.1"}).waitFor();
   assert.equal(await admin.locator("#new-contact").isVisible(), true);
   const appManifest=await admin.evaluate(async()=>(await fetch('/manifest.webmanifest')).json());
   assert.equal(appManifest.display,'standalone');
@@ -370,7 +370,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   const accounts=await admin.evaluate(async()=> (await api('/api/team')).users);
   const seller=accounts.find(u=>u.email==='vendas@example.test');
   await admin.locator('#automation-form [name=chai]').selectOption('admin-test');
-  await admin.locator('#automation-form [name=grasi]').selectOption(seller.id);
+  assert.equal(await admin.locator('#automation-form [name=grasi]').count(),0);
   await admin.locator('#automation-form [name=maria]').selectOption('maria-test');
   await admin.getByRole('button',{name:'Salvar primeiro atendimento'}).click();
   await admin.getByRole('status').filter({hasText:'Primeiro atendimento salvo.'}).waitFor();
@@ -742,7 +742,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   // again when the customer supplies their city, even if automation was off.
   const savedRouting=await admin.evaluate(async()=>(await api('/api/status')).automation);
   for(const [number,purpose,location,city,uf,expectedOwner] of [
-    ['5537999997551','Prô meu uso','Cláudio Minas Gerais','Cláudio','MG',seller.id],
+    ['5537999997551','Prô meu uso','Cláudio Minas Gerais','Cláudio','MG','maria-test'],
     ['5543999997552','para uso','Apucarana/ Paraná','Apucarana','PR','maria-test'],
   ]) {
     await admin.evaluate(async a=>api('/api/automation',{...a,enabled:false}),savedRouting);
