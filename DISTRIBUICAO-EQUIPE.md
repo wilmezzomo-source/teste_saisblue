@@ -42,5 +42,10 @@ No servidor, use **Sais Blue CRM → Atualizar e abrir CRM**, confirme **2026.12
 - Sessões e notificações do aparelho da conta anterior foram desativadas; o acesso antigo foi recusado. Maria/Chai acessaram somente os cards das próprias carteiras. Totais da transferência ficaram restritos ao administrador.
 - Conta de destino inativa, configuração de origem incorreta, reinício repetido, correção posterior pelo administrador e rollback da transação foram verificados. Contas de mesma aparência, sem ID anterior salvo, não foram alteradas.
 - Chromium aprovou configuração com dois seletores, consumidores finais com Maria, menu, revendedor exclusivo, cadastro manual, lembretes, vendas e demais fluxos. Service worker e sintaxe conferidos.
+- [Verificação no Windows](https://github.com/wilmezzomo-source/teste_saisblue/actions/runs/48316507410): concluída com sucesso, incluindo 267 testes, compilação do aplicativo, ciclo de atualização/reinício e service worker.
+- Pacote imutável: `7e9b9d3f140f51224a772304e93c68aa848e632d`; 173 arquivos e 3.845.474 bytes. Conteúdo comparado com o código publicado, sem banco ou credenciais.
+- SHA-256: `7d24f037ff4b9e05fce62b64741382306f5e9289c2eadb3939245e50a80d4350`.
+
+A execução Windows acima antecedeu a ativação do manifesto 2026.12.09.1; a instalação pelo canal nesse teste ainda consultou a versão 2026.12.07.1. O pacote novo teve conteúdo e integridade conferidos separadamente.
 
 Os dados e o transporte Meta usados nos testes são fictícios. A transferência não enviou mensagens para clientes reais nem acessou o banco da empresa.
