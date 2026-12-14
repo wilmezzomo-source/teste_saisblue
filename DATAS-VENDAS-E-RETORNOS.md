@@ -28,6 +28,11 @@ Negociação ativa nas opções de acompanhamento continua protegida até revis�
 - Datas manuais mantidas até uma marcação explícita; sequência retomada pelo dia real do registro nos três perfis. Marcação inicial sem histórico, preservação de atendimentos anteriores, revisões antigas, conflito de versão e ajuste de fim de semana verificados.
 - Desmarcar restaura o combinado anterior quando não restam novos passos da retomada. Registros posteriores e uma data manual mais recente são preservados. Último retorno, desfazer encerramento automático e proteção de negociação ativa/resposta nova também passaram.
 - Chromium: data agendada pelo sino; caixinha habilitada no card e na ficha; marcação substitui a data manual; desmarcação restaura o combinado; rascunho da ficha permanece intacto. Os demais fluxos e o service worker também foram conferidos.
+- [Verificação final no Windows](https://github.com/wilmezzomo-source/teste_saisblue/actions/runs/49340426692): concluída com sucesso, incluindo 271 testes, compilação do aplicativo, ciclo de atualização/reinício e service worker.
+- Pacote imutável: `a318ba9ab936ba8247219168d794cbf1ba627174`; 173 arquivos e 3.847.780 bytes. Conteúdo comparado com o código publicado, sem banco ou credenciais.
+- SHA-256: `7deb8d467d8b2d5467eba99a990e1259621aa1dd30651d77caa9e6f629cff7cd`.
+
+A execução Windows acima antecedeu a ativação do manifesto 2026.12.14.1; a instalação pelo canal nesse teste ainda consultou a versão 2026.12.09.1. O pacote novo teve conteúdo e integridade conferidos separadamente.
 
 Testes usam dados fictícios. O ajuste é interno e não modifica o atendimento ou os textos do WhatsApp. No servidor, use **Atualizar e abrir CRM**, confirme **2026.12.14.1** e recarregue as páginas da equipe.
 
