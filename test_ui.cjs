@@ -87,7 +87,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   await member.goto(base + "/");
   await member.waitForURL(url=>url.pathname==="/login");
   await login(admin, "admin@example.test", secret);
-  await admin.locator("#release-version").filter({hasText:"2026.12.09.1"}).waitFor();
+  await admin.locator("#release-version").filter({hasText:"2026.12.14.1"}).waitFor();
   assert.equal(await admin.locator("#new-contact").isVisible(), true);
   const appManifest=await admin.evaluate(async()=>(await fetch('/manifest.webmanifest')).json());
   assert.equal(appManifest.display,'standalone');
@@ -497,6 +497,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   });
   await member.evaluate(async()=>await load());
   assert.equal(await member.getByText('Sem responsável privado',{exact:true}).count(),0);
+  await member.mouse.move(0,0);
   await member.locator('.card').filter({hasText:'Oportunidade por indicação'}).locator('.card-top').click();
   await admin.evaluate(async()=>{
     const row=(await api('/api/contacts')).contacts.find(c=>c.phone==='5554999997666');
@@ -851,7 +852,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   await admin.locator('#owner-filter').selectOption('');await admin.locator('#profile-filter').selectOption('');await admin.locator('#clear-dates').click();
   await admin.evaluate(async()=>load()); // Server-side filters and pagination are asynchronous.
   // Completing a task preserves an unfinished edit in the lead's main form.
-  // A promised date is protected until the attendant explicitly restarts the cadence.
+  // Manual dates keep the checkboxes available and yield to an explicit mark.
   await member.evaluate(async id=>{
     const c=(await api('/api/contacts')).contacts.find(c=>c.id===id);
     let saved=await api('/api/followups',{id,version:c.followup.version,mode:'awaiting',last_conversation_on:followupToday(),restart:true});
@@ -859,8 +860,23 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   },agendaId);
   await member.locator('[data-view=pipeline]').click();
   await member.evaluate(async()=>load()); // Server-side filters and pagination are asynchronous.
+  await agendaCard.locator('[data-call-bell]').click();
+  const manualReturn=await member.evaluate(()=>callDatePlus(20));
+  await member.locator('#call-date-form [name=next_on]').fill(manualReturn);
+  await member.locator('#call-date-form [name=next_step]').fill('Cliente pediu retorno em outra data');
+  await member.getByRole('button',{name:'Agendar chamada',exact:true}).click();
+  await member.locator('#call-dialog').waitFor({state:'hidden'});
+  await agendaCard.locator('.call-bell').filter({hasText:manualReturn.split('-').reverse().join('/')}).waitFor();
+  assert.equal(await agendaCard.locator('[data-quick-step=D7]').isEnabled(),true);
+  await agendaCard.locator('[data-quick-step=D7]').check();
+  await agendaCard.locator('.call-bell').filter({hasText:'D14'}).waitFor();
+  agenda=await agendaRow();assert.equal(agenda.followup.mode,'awaiting');assert.equal(agenda.followup.next_on,'');
+  await agendaCard.locator('[data-quick-step=D7]').uncheck();
+  await agendaCard.locator('.call-bell').filter({hasText:manualReturn.split('-').reverse().join('/')}).waitFor();
+  agenda=await agendaRow();assert.equal(agenda.followup.mode,'promised');assert.equal(agenda.followup.next_on,manualReturn);
   await agendaCard.locator('.card-top').click();
   await member.locator('#detail-form [name=note]').fill('Rascunho que deve permanecer');
+  assert.equal(await member.locator('#detail [data-quick-step=D7]').isEnabled(),true);
   await member.locator('#detail [data-quick-step=D7]').check();
   await member.locator('#detail .call-bell').filter({hasText:'D14'}).waitFor();
   assert.equal(await member.locator('#detail-form [name=note]').inputValue(),'Rascunho que deve permanecer');

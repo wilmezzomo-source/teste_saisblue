@@ -2,6 +2,8 @@
 
 **Atualização 2026.12.02.1:** o último retorno sem venda agora pode encerrar automaticamente como Perdido, as caixinhas podem ser desmarcadas, e Perdidos ficam fora do Mapa. Vendas têm um período próprio. Consulte as regras atuais em [DATAS-VENDAS-E-RETORNOS.md](DATAS-VENDAS-E-RETORNOS.md).
 
+**Atualização 2026.12.14.1:** agendar uma data manual mantém as caixinhas habilitadas. Marcar um atendimento substitui a data manual pela sequência, a partir do dia do registro. Desmarcar a retomada por engano pode restaurar o combinado anterior, preservando o histórico. As regras atuais estão no documento acima.
+
 Cada card mostra um **sino com a próxima chamada**. A equipe pode trabalhar direto no funil ou abrir **Retornos** para consultar as pessoas que precisa chamar.
 
 ## Marcar o atendimento e calcular a próxima chamada

@@ -1,6 +1,8 @@
 # Sais Blue CRM — equipe e WhatsApp
 
-## Aplicativo único para atualizar — 2026.12.09.1
+## Aplicativo único para atualizar — 2026.12.14.1
+
+**Data manual e acompanhamento:** agendar uma chamada mantém as caixinhas D0/D1/D3 disponíveis. Ao marcar um atendimento, o CRM retoma a sequência do perfil e calcula a próxima chamada pela data real do registro. Desmarcar uma retomada por engano restaura o combinado anterior quando não restam novos atendimentos marcados. Veja [DATAS-VENDAS-E-RETORNOS.md](DATAS-VENDAS-E-RETORNOS.md).
 
 **Menu de perfil no WhatsApp:** o cliente toca em Selecionar perfil e escolhe Lojista, Revenda ou Consumidor Final. A escolha é salva no card e o atendimento segue para a localização. Respostas escritas continuam aceitas, incluindo “Uso” isolado, corrigindo a pergunta repetida da conversa relatada. Retomadas já agendadas conferem o histórico antes de perguntar um perfil informado. Veja [MENU-PERFIL-WHATSAPP.md](MENU-PERFIL-WHATSAPP.md).
 
@@ -8,7 +10,7 @@
 
 **Cadastro manual sem localização obrigatória:** cidade e estado são opcionais em Nova oportunidade. O card pode ser criado sem localização ou apenas com a UF e completado depois. Nome, WhatsApp, carteira privada e proteção contra telefones duplicados continuam validados. Veja [CADASTRO-SEM-LOCALIZACAO.md](CADASTRO-SEM-LOCALIZACAO.md).
 
-**Retornos e vendas por data:** marque o atendimento realizado para calcular a próxima chamada pelo perfil; desmarque para corrigir um registro por engano. A última tentativa sem venda move o card para Perdido (D30 Lojista, D45 Revenda, D15 Consumidor), preservando negociação ativa e retorno combinado. Perdidos ficam fora do Mapa. O período de vendas é independente da próxima chamada e usa um histórico de compras dentro do mesmo cadastro. Veja [DATAS-VENDAS-E-RETORNOS.md](DATAS-VENDAS-E-RETORNOS.md).
+**Retornos e vendas por data:** marque o atendimento realizado para calcular a próxima chamada pelo perfil; desmarque para corrigir um registro por engano. A última tentativa sem venda move o card para Perdido (D30 Lojista, D45 Revenda, D15 Consumidor), preservando negociação ativa e respostas novas da cliente. A data manual vale até a atendente marcar a retomada. Perdidos ficam fora do Mapa. O período de vendas é independente da próxima chamada e usa um histórico de compras dentro do mesmo cadastro. Veja [DATAS-VENDAS-E-RETORNOS.md](DATAS-VENDAS-E-RETORNOS.md).
 
 **Filtrar por etapa:** em **Mapa** e **Contatos**, o seletor Todas as etapas fica no topo, junto de perfil, responsável e próxima chamada. O filtro combina com os demais, considera todas as páginas e atualiza os totais; no mapa, também filtra contatos sem localização. Perdidos não aparecem no Mapa. Veja [FILTRO-POR-ETAPA.md](FILTRO-POR-ETAPA.md).
 

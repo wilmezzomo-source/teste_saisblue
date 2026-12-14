@@ -318,16 +318,78 @@ class FollowupTest(unittest.TestCase):
         self.save(c,action='undo_step',step='D15');protected=self.row(c['id'])
         self.assertEqual((protected['stage'],protected['note']),('Perdido','Conferido pela equipe'))
 
-    def test_agreed_return_active_negotiation_and_new_reply_protect_automatic_loss(self):
-        for mode in ('promised','negotiation'):
-            c=self.lead();self.save(c,mode=mode,next_on='2026-12-20',next_step='Retorno pedido pela cliente')
-            self.assertEqual(self.save(c,action='record_step',step='D30').status_code,400)
-            self.assertEqual(self.row(c['id'])['stage'],'Novo contato')
-            self.assertEqual(self.row(c['id'])['followup']['due_on'],'2026-12-20')
+    def test_active_negotiation_and_new_reply_protect_automatic_loss(self):
+        c=self.lead();self.save(c,mode='negotiation',next_on='2026-12-20',next_step='Retorno pedido pela cliente')
+        self.assertEqual(self.save(c,action='record_step',step='D30').status_code,400)
+        self.assertEqual(self.row(c['id'])['stage'],'Novo contato')
+        self.assertEqual(self.row(c['id'])['followup']['due_on'],'2026-12-20')
         c=self.lead();self.save(c,action='record_step',step='D14')
         with database(self.app) as db:db.execute("INSERT INTO messages(id,contact_id,body,direction,created,channel) VALUES('protect-final',?,'Estou negociando','in',?,'meta')",(c['id'],self.current))
         self.save(c,action='record_step',step='D30')
         self.assertEqual(self.row(c['id'])['stage'],'Novo contato')
+
+    def test_manual_return_yields_to_recorded_step_for_every_profile_and_undo_restores_it(self):
+        for profile,step,next_key,due in (('Lojista','D1','D3','2026-11-25'),
+                                        ('Revenda','D2','D5','2026-11-26'),
+                                        ('Consumidor Final','D1','D3','2026-11-25')):
+            with self.subTest(profile=profile):
+                self.tick(0);c=self.lead(profile);self.save(c,action='record_step',step='D0')
+                manual=self.save(c,mode='promised',next_on='2026-12-20',next_step='Cliente pediu retorno',review_on='2027-01-05').json['followup']
+                self.assertEqual(manual['due_on'],'2026-12-20')
+                self.tick(6)
+                result=self.save(c,action='record_step',step=step)
+                self.assertEqual(result.status_code,200,result.json)
+                state=result.json['followup']
+                self.assertEqual((state['mode'],state['next_key'],state['due_on']),('awaiting',next_key,due))
+                self.assertEqual(state['progress'],{'D0':'2026-11-17',step:'2026-11-23'})
+                self.assertEqual((state['next_on'],state['next_step'],state['review_on']),('','',''))
+                self.assertNotIn('step_origin',state)
+                stale=self.post('grasi','/api/followups',{'id':c['id'],'version':manual['version'],'action':'record_step','step':next_key})
+                self.assertEqual(stale.status_code,409)
+                restored=self.save(c,action='undo_step',step=step).json['followup']
+                self.assertEqual((restored['mode'],restored['due_on'],restored['next_step']),('promised','2026-12-20','Cliente pediu retorno'))
+                self.assertEqual(restored['review_on'],'2027-01-05')
+                self.assertEqual(restored['progress'],{'D0':'2026-11-17'})
+                self.assertEqual(self.row(c['id'])['messages'],[])
+
+    def test_manual_return_without_prior_sequence_can_resume_d3_and_be_undone(self):
+        c=self.lead();self.save(c,mode='promised',next_on='2026-12-03',next_step='Retorno combinado')
+        before=self.row(c['id'])['followup']
+        result=self.save(c,action='record_step',step='D3')
+        self.assertEqual(result.status_code,200,result.json)
+        state=result.json['followup']
+        self.assertEqual((state['mode'],state['next_key'],state['due_on']),('awaiting','D7','2026-11-23'))
+        restored=self.save(c,action='undo_step',step='D3').json['followup']
+        for field in ('mode','anchor_on','start_step','next_on','next_step','progress','due_on'):
+            self.assertEqual(restored[field],before[field],field)
+
+    def test_manual_return_is_restored_only_after_new_marks_are_undone_and_never_overwrites_a_newer_date(self):
+        c=self.lead();self.save(c,action='record_step',step='D0')
+        self.save(c,mode='promised',next_on='2026-12-03')
+        self.tick(1);self.save(c,action='record_step',step='D1')
+        self.tick(3);self.save(c,action='record_step',step='D3')
+        first=self.save(c,action='undo_step',step='D1').json['followup']
+        self.assertEqual(first['mode'],'awaiting');self.assertIn('D3',first['progress'])
+        restored=self.save(c,action='undo_step',step='D3').json['followup']
+        self.assertEqual((restored['mode'],restored['due_on']),('promised','2026-12-03'))
+        self.save(c,action='record_step',step='D1')
+        self.save(c,mode='promised',next_on='2026-12-10',next_step='Novo combinado')
+        latest=self.save(c,action='undo_step',step='D1').json['followup']
+        self.assertEqual((latest['mode'],latest['due_on'],latest['next_step']),('promised','2026-12-10','Novo combinado'))
+
+    def test_explicit_final_step_can_end_a_manual_return_but_a_new_customer_reply_still_protects_it(self):
+        c=self.lead('Consumidor Final');self.save(c,mode='promised',next_on='2026-12-20')
+        result=self.save(c,action='record_step',step='D15')
+        self.assertEqual(result.status_code,200,result.json)
+        self.assertEqual(self.row(c['id'])['stage'],'Perdido')
+        restored=self.save(c,action='undo_step',step='D15').json
+        self.assertEqual((restored['stage'],restored['followup']['mode'],restored['followup']['due_on']),('Novo contato','promised','2026-12-20'))
+        with database(self.app) as db:
+            db.execute("INSERT INTO messages(id,contact_id,body,direction,created,channel) VALUES('manual-return-reply',?,'Vamos negociar','in',?,'meta')",(c['id'],self.current))
+        result=self.save(c,action='record_step',step='D15')
+        self.assertEqual(result.status_code,200,result.json)
+        self.assertEqual(self.row(c['id'])['stage'],'Novo contato')
+        self.assertEqual(result.json['followup']['queue'],'decision')
 
 
 if __name__=='__main__':unittest.main()

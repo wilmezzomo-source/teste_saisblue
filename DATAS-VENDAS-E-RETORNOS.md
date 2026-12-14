@@ -1,4 +1,4 @@
-# Datas, retornos e vendas — 2026.12.02.1
+# Datas, retornos e vendas — 2026.12.14.1
 
 ## Marcar e desmarcar atendimentos
 
@@ -16,7 +16,20 @@ Caixinhas marcadas podem ser desmarcadas. O CRM preserva as outras tentativas e 
 
 Se a última caixinha moveu o card automaticamente para Perdido, desmarcá-la restaura a etapa e a Observação anteriores, desde que o card não tenha sido alterado depois pela equipe. Alterações posteriores são preservadas; nesse caso a marcação é desfeita, mas a etapa deve ser revista manualmente. Encerramentos manuais e vendas não são reabertos por essa ação.
 
-Retorno em data combinada e negociação ativa bloqueiam novas marcações da cadência até a atendente revisar ou reiniciar a sequência nas opções de acompanhamento. Uma resposta nova da cliente impede o encerramento automático daquela marcação final. Ganho e Não contatar também são protegidos. Sequências já concluídas em versões anteriores não são encerradas em lote na atualização.
+Uma data de retorno combinada manualmente mantém o lembrete para o dia escolhido, com as caixinhas de acompanhamento disponíveis. Ao marcar um atendimento, como D1 ou D3, a data manual cede lugar à sequência do perfil. O próximo passo é calculado a partir do dia em que o atendimento foi registrado, preservando as tentativas anteriores. Essa retomada limpa a data manual e eventuais revisões antigas que interfeririam no novo cálculo. Não é necessário abrir as opções avançadas ou reiniciar do D0.
+
+Se a retomada foi marcada por engano, desmarcar restaura a data combinada e seu motivo quando todos os novos registros dessa retomada forem desfeitos. Atendimentos posteriores continuam preservados enquanto permanecerem marcados. Uma nova data manual escolhida depois não é substituída pela data antiga ao desmarcar uma caixinha.
+
+Negociação ativa nas opções de acompanhamento continua protegida até revisão do próximo passo ou reinício da sequência. Uma resposta nova da cliente impede o encerramento automático daquela marcação final, inclusive ao retomar de uma data manual. Ganho e Não contatar também são protegidos. Sequências já concluídas em versões anteriores não são encerradas em lote na atualização.
+
+## Validação da retomada após data manual — 2026.12.14.1
+
+- 271 testes locais sem falhas; dois casos exclusivos de Windows ignorados no Linux.
+- Datas manuais mantidas até uma marcação explícita; sequência retomada pelo dia real do registro nos três perfis. Marcação inicial sem histórico, preservação de atendimentos anteriores, revisões antigas, conflito de versão e ajuste de fim de semana verificados.
+- Desmarcar restaura o combinado anterior quando não restam novos passos da retomada. Registros posteriores e uma data manual mais recente são preservados. Último retorno, desfazer encerramento automático e proteção de negociação ativa/resposta nova também passaram.
+- Chromium: data agendada pelo sino; caixinha habilitada no card e na ficha; marcação substitui a data manual; desmarcação restaura o combinado; rascunho da ficha permanece intacto. Os demais fluxos e o service worker também foram conferidos.
+
+Testes usam dados fictícios. O ajuste é interno e não modifica o atendimento ou os textos do WhatsApp. No servidor, use **Atualizar e abrir CRM**, confirme **2026.12.14.1** e recarregue as páginas da equipe.
 
 ## Perdidos fora do Mapa
 

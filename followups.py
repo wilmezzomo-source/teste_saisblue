@@ -162,8 +162,10 @@ def save(db,contact,data,actor,current=None):
                 db.execute('UPDATE contacts SET stage=?,note=?,updated=?,revision=revision+1 WHERE id=?',
                            (f['sequence_lost_stage'],f['sequence_lost_note'],current,contact['id']))
             f.update(sequence_lost_stage='',sequence_lost_revision=-1,sequence_lost_note='',sequence_lost_step='')
-        if not progress and f['mode']=='awaiting' and f['step_origin']:
-            f.update(json.loads(f['step_origin']));f['step_origin']=''
+        if f['mode']=='awaiting' and f['step_origin']:
+            origin=json.loads(f['step_origin'])
+            if progress==json.loads(origin.get('progress','{}')):
+                f.update(origin);f['step_origin']=''
         return persist(db,f,actor,current)
     if data.get('action')=='record_step':
         keys=['D'+str(n) for n in SEQUENCES.get(contact['lead_profile'],())];key=data.get('step')
@@ -171,18 +173,22 @@ def save(db,contact,data,actor,current=None):
         state=snapshot(db,contact,current)
         if state['queue'] in ('blocked','closed','customer') or contact['stage']=='Ganho':
             raise ValueError('Este acompanhamento está encerrado ou bloqueado. Revise a situação antes de iniciar outra tentativa.')
-        if f['mode'] in ('promised','negotiation'):
-            raise ValueError('Há um retorno combinado ou uma negociação ativa. Preserve a data combinada ou reinicie a sequência nas opções de acompanhamento.')
+        if f['mode']=='negotiation':
+            raise ValueError('Há uma negociação ativa. Revise o próximo passo ou reinicie a sequência nas opções de acompanhamento.')
+        resume=f['mode']=='promised'
+        protect_loss=state['queue']=='conversation' or (resume and incoming_rowid(db,contact['id'])>f['response_rowid'])
         progress=json.loads(f['progress'])
         offset=int(key[1:]);latest=max((int(k[1:]) for k in progress if k in keys),default=-1)
         if offset<=latest:raise ValueError('Esta etapa já foi ultrapassada. Registre a etapa atual ou inicie uma nova tentativa.')
+        if resume or not f['anchor_on']:
+            f['step_origin']=json.dumps({k:f[k] for k in ('mode','anchor_on','start_step','last_conversation_on','next_on','next_step','review_on','response_baseline','response_rowid','cycle','progress')})
         if not f['anchor_on']:
-            f['step_origin']=json.dumps({k:f[k] for k in ('mode','anchor_on','start_step','last_conversation_on','next_on','next_step','review_on','response_baseline','response_rowid','cycle')})
             f.update(anchor_on=local_day(current).isoformat(),start_step=offset,cycle=f['cycle']+1)
+        if resume:f['review_on']=''
         progress[key]=local_day(current).isoformat()
         f.update(mode='awaiting',progress=json.dumps(progress),next_on='',next_step='',
                  response_baseline=latest_incoming(db,contact['id']),response_rowid=incoming_rowid(db,contact['id']))
-        finish_without_sale(db,contact,f,key,current,protected=state['queue']=='conversation')
+        finish_without_sale(db,contact,f,key,current,protected=protect_loss)
         return persist(db,f,actor,current)
     mode=data.get('mode',f['mode'])
     if mode=='unset' and 'mode' not in data and data.get('last_conversation_on'):
