@@ -378,7 +378,10 @@ class FollowupTest(unittest.TestCase):
         self.assertEqual((latest['mode'],latest['due_on'],latest['next_step']),('promised','2026-12-10','Novo combinado'))
 
     def test_explicit_final_step_can_end_a_manual_return_but_a_new_customer_reply_still_protects_it(self):
-        c=self.lead('Consumidor Final');self.save(c,mode='promised',next_on='2026-12-20')
+        c=self.lead('Consumidor Final')
+        with database(self.app) as db:
+            db.execute("INSERT INTO messages(id,contact_id,body,direction,created,channel) VALUES('before-manual-return',?,'Pode me chamar mais tarde','in',?,'meta')",(c['id'],self.current))
+        self.save(c,mode='promised',next_on='2026-12-20')
         result=self.save(c,action='record_step',step='D15')
         self.assertEqual(result.status_code,200,result.json)
         self.assertEqual(self.row(c['id'])['stage'],'Perdido')

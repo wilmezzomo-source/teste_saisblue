@@ -215,6 +215,10 @@ def save(db,contact,data,actor,current=None):
         raise ValueError('Informe a data da última conversa para iniciar o acompanhamento.')
     if mode in ('promised','negotiation') and not f['next_on']:raise ValueError('Informe a data do próximo contato.')
     if mode=='negotiation' and not f['next_step']:raise ValueError('Descreva o próximo passo da negociação.')
+    if mode=='promised':
+        # Scheduling acknowledges the conversation so far. Only replies after
+        # this choice should protect a later final step from automatic loss.
+        f.update(response_baseline=latest_incoming(db,contact['id']),response_rowid=incoming_rowid(db,contact['id']))
     restart=mode=='awaiting' and (old['mode']!='awaiting' or old['last_conversation_on']!=f['last_conversation_on'] or data.get('restart') is True)
     if restart:
         f.update(anchor_on=local_day(current).isoformat() if data.get('restart') is True else f['last_conversation_on'],start_step=0,progress='{}',step_origin='',response_baseline=latest_incoming(db,contact['id']),response_rowid=incoming_rowid(db,contact['id']),cycle=old['cycle']+1)
