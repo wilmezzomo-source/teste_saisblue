@@ -155,7 +155,7 @@ function syncOwnerFilter() {
     ownerFilter="";
     return;
   }
-  const people=new Map(teamUsers.map(u=>[u.id,u.name+(u.active?"":" · desativada")]));
+  const people=new Map(teamUsers.map(u=>[u.id,u.name+(u.active?"":" (inativo)")]));
   for(const c of contacts) if(c.owner_id && !people.has(c.owner_id)) people.set(c.owner_id,c.owner);
   if(ownerFilter && ownerFilter!=="__unassigned__" && !people.has(ownerFilter)) ownerFilter="";
   select.innerHTML='<option value="">Todos os responsáveis</option><option value="__unassigned__">Sem responsável</option>'+[...people].sort((a,b)=>a[1].localeCompare(b[1],"pt-BR")).map(([id,name])=>`<option value="${esc(id)}">${esc(name)}</option>`).join("");
@@ -174,7 +174,7 @@ function syncStageFilter() {
   select.value=stageFilter;
 }
 function matchesSelection(c, includeDate=true) {
-  const ownerMatches=currentUser.role!=="admin" || !ownerFilter || (ownerFilter==="__unassigned__" ? !c.owner_id : c.owner_id===ownerFilter);
+  const ownerMatches=currentUser.role!=="admin" || !ownerFilter || (ownerFilter==="__unassigned__" ? !c.owner_id : (c.owner_id===ownerFilter || (c.grasi_origin && systemStatus.team_transition?.access_revoked && ownerFilter===systemStatus.team_transition.source_id)));
   return ownerMatches && matchesProfile(c) && (!includeDate || matchesDate(c));
 }
 function matchesDate(c) {
@@ -191,6 +191,9 @@ function callDatePlus(days) {const d=new Date(followupToday()+'T12:00:00Z');d.se
 function profileTag(profile) {
   const kind=({Lojista:"lojista",Revenda:"revenda","Consumidor Final":"consumidor","Marca própria (PL/WL)":"label"})[profile] || "pending";
   return `<span class="profile-tag ${kind}">${esc(profile || "Perfil pendente")}</span>`;
+}
+function grasiOriginTag(c) {
+  return c.grasi_origin ? '<span class="grasi-origin" title="Transferido da carteira da Grasi" aria-label="Origem: carteira da Grasi">G</span>' : "";
 }
 function ownerTag(c) {
   let tone="pending";
@@ -246,7 +249,7 @@ function toolbar(title, subtitle = "") {
   return `<div class="toolbar"><div class="toolbar-title">${title}<span>${subtitle}</span></div><input id="search" class="search" aria-label="Buscar contatos" placeholder="⌕  Buscar nome, telefone ou origem" value="${esc(query)}"></div>`;
 }
 function card(c) {
-  return `<article class="card ${c.followup?.queue==='active'&&c.followup.overdue?'card-overdue':''}" data-contact="${c.id}" draggable="true" tabindex="0" aria-label="Oportunidade de ${esc(c.name)}"><div class="card-top"><span class="avatar">${esc(initials(c.name))}</span>${esc(c.name)}</div><div class="card-phone">+${esc(c.phone)}</div><div class="card-location ${c.location_pending ? "missing-location" : ""}">${c.location_pending ? "⚑ Cidade/UF pendentes" : "⌖ " + esc(c.city) + " / " + esc(c.state)}</div><div class="card-tags">${profileTag(c.lead_profile)}${ownerTag(c)}</div>${followupCard(c)}<div class="card-bottom"><strong>${money(c.value)}</strong><span>${c.incoming_count??0} conversa(s)</span></div></article>`;
+  return `<article class="card ${c.followup?.queue==='active'&&c.followup.overdue?'card-overdue':''}" data-contact="${c.id}" draggable="true" tabindex="0" aria-label="Oportunidade de ${esc(c.name)}"><div class="card-top"><span class="avatar">${esc(initials(c.name))}</span>${esc(c.name)}</div><div class="card-phone">+${esc(c.phone)}</div><div class="card-location ${c.location_pending ? "missing-location" : ""}">${c.location_pending ? "⚑ Cidade/UF pendentes" : "⌖ " + esc(c.city) + " / " + esc(c.state)}</div><div class="card-tags">${profileTag(c.lead_profile)}${ownerTag(c)}${grasiOriginTag(c)}</div>${followupCard(c)}<div class="card-bottom"><strong>${money(c.value)}</strong><span>${c.incoming_count??0} conversa(s)</span></div></article>`;
 }
 function banner() {
   if (!systemStatus.simulation)
@@ -296,7 +299,7 @@ function render(incremental=false) {
         `${workspaceState.pages.list?.total||0} contatos encontrados`,
       ) +
       (list.length
-        ? `<div class="table-wrap"><table><thead><tr><th>CONTATO</th><th>WHATSAPP</th><th>CIDADE / UF</th><th>INSTAGRAM</th><th>PERFIL</th><th>ETAPA</th><th>ORIGEM</th><th>RESPONSÁVEL</th></tr></thead><tbody>${list.map((c) => `<tr data-contact="${c.id}" tabindex="0"><td><strong>${esc(c.name)}</strong></td><td>+${esc(c.phone)}</td><td>${c.location_pending ? '<span class="missing-location">Preencher localização</span>' : esc(c.city) + " / " + esc(c.state)}</td><td>${c.instagram ? `<a href="https://www.instagram.com/${esc(c.instagram)}/" target="_blank" rel="noopener noreferrer">@${esc(c.instagram)}</a>` : "—"}</td><td>${profileTag(c.lead_profile)}</td><td><span class="tag">${esc(boardStage(c))}</span></td><td>${esc(c.source)}</td><td>${esc(c.owner)}</td></tr>`).join("")}</tbody></table></div>`
+        ? `<div class="table-wrap"><table><thead><tr><th>CONTATO</th><th>WHATSAPP</th><th>CIDADE / UF</th><th>INSTAGRAM</th><th>PERFIL</th><th>ETAPA</th><th>ORIGEM</th><th>RESPONSÁVEL</th></tr></thead><tbody>${list.map((c) => `<tr data-contact="${c.id}" tabindex="0"><td><strong>${esc(c.name)}</strong></td><td>+${esc(c.phone)}</td><td>${c.location_pending ? '<span class="missing-location">Preencher localização</span>' : esc(c.city) + " / " + esc(c.state)}</td><td>${c.instagram ? `<a href="https://www.instagram.com/${esc(c.instagram)}/" target="_blank" rel="noopener noreferrer">@${esc(c.instagram)}</a>` : "—"}</td><td>${profileTag(c.lead_profile)}</td><td><span class="tag">${esc(boardStage(c))}</span></td><td>${esc(c.source)}</td><td>${esc(c.owner)} ${grasiOriginTag(c)}</td></tr>`).join("")}</tbody></table></div>`
         : empty(
             "Sua base começa com uma conversa.",
             "Os novos contatos entram pelos anúncios identificados pela Meta.",
@@ -458,7 +461,7 @@ function renderDetail(c) {
     ref = JSON.parse(c.referral);
   } catch {}
   $("#detail").innerHTML =
-    `<div class="dialog-header"><div><p class="eyebrow">CONTATO · +${esc(c.phone)}</p><h2>${esc(c.name)}</h2></div><button class="close" id="close-detail" aria-label="Fechar">×</button></div>${whatsappAction}<span class="source">${esc(c.source)}</span>${c.location_pending ? '<div class="location-warning">Cidade/UF pendentes para o mapa. Você pode editar esta oportunidade e mudar a etapa do funil enquanto completa a localização.</div>' : ""}${qualificationTools(c)}<form id="detail-form"><div class="detail-grid">${profileInput(c)}${locationInputs(c, false)}<label>Instagram<input name="instagram" value="${esc(c.instagram || "")}" placeholder="@usuario ou link do perfil" maxlength="180"></label>${c.instagram ? `<div class="instagram-link"><a href="https://www.instagram.com/${esc(c.instagram)}/" target="_blank" rel="noopener noreferrer">Abrir @${esc(c.instagram)} ↗</a></div>` : ""}<label>Etapa do funil<select name="stage">${stages.map((s) => `<option ${c.stage === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label><label>Valor da oportunidade (R$)<input type="number" name="value" value="${c.value}" min="0" max="1000000000000" step="0.01" required></label>${ownerInput(c)}<label>Observação<textarea name="note" maxlength="20000" rows="3">${esc(c.note)}</textarea></label></div><div class="dialog-actions"><button type="button" class="secondary" id="refresh-detail">Recarregar card</button><button class="primary">Salvar oportunidade</button></div></form>${followupDetail(c)}${salesDetail(c)}${ref ? `<div class="referral">↓ Origem do anúncio: ${esc(ref.headline || ref.source_id || "Anúncio Meta")}${ref.ctwa_clid ? "<br>Identificador de clique recebido da Meta." : ""}</div>` : ""}<h3>Histórico do contato</h3>${conversationView(c)}<form id="note-form"><label>Nova nota interna<textarea name="body" required maxlength="5000" placeholder="Registre o próximo passo ou detalhes do atendimento."></textarea></label><p>Notas ficam no CRM. Não são enviadas pelo WhatsApp.</p><div class="dialog-actions"><button class="secondary">Adicionar nota</button></div></form>${sendView(c)}${auditView(c)}`;
+    `<div class="dialog-header"><div><p class="eyebrow">CONTATO · +${esc(c.phone)}</p><h2>${esc(c.name)}</h2></div><button class="close" id="close-detail" aria-label="Fechar">×</button></div>${whatsappAction}<span class="source">${esc(c.source)}</span>${grasiOriginTag(c)}${c.location_pending ? '<div class="location-warning">Cidade/UF pendentes para o mapa. Você pode editar esta oportunidade e mudar a etapa do funil enquanto completa a localização.</div>' : ""}${qualificationTools(c)}<form id="detail-form"><div class="detail-grid">${profileInput(c)}${locationInputs(c, false)}<label>Instagram<input name="instagram" value="${esc(c.instagram || "")}" placeholder="@usuario ou link do perfil" maxlength="180"></label>${c.instagram ? `<div class="instagram-link"><a href="https://www.instagram.com/${esc(c.instagram)}/" target="_blank" rel="noopener noreferrer">Abrir @${esc(c.instagram)} ↗</a></div>` : ""}<label>Etapa do funil<select name="stage">${stages.map((s) => `<option ${c.stage === s ? "selected" : ""}>${esc(s)}</option>`).join("")}</select></label><label>Valor da oportunidade (R$)<input type="number" name="value" value="${c.value}" min="0" max="1000000000000" step="0.01" required></label>${ownerInput(c)}<label>Observação<textarea name="note" maxlength="20000" rows="3">${esc(c.note)}</textarea></label></div><div class="dialog-actions"><button type="button" class="secondary" id="refresh-detail">Recarregar card</button><button class="primary">Salvar oportunidade</button></div></form>${followupDetail(c)}${salesDetail(c)}${ref ? `<div class="referral">↓ Origem do anúncio: ${esc(ref.headline || ref.source_id || "Anúncio Meta")}${ref.ctwa_clid ? "<br>Identificador de clique recebido da Meta." : ""}</div>` : ""}<h3>Histórico do contato</h3>${conversationView(c)}<form id="note-form"><label>Nova nota interna<textarea name="body" required maxlength="5000" placeholder="Registre o próximo passo ou detalhes do atendimento."></textarea></label><p>Notas ficam no CRM. Não são enviadas pelo WhatsApp.</p><div class="dialog-actions"><button class="secondary">Adicionar nota</button></div></form>${sendView(c)}${auditView(c)}`;
   $("#close-detail").onclick = () => $("#detail-dialog").close();
   $("#detail-dialog").onclose=()=>{currentDetailId=null;detailData=null;++detailRequest;};
   bindOlderHistory(c);
@@ -658,7 +661,7 @@ setInterval(() => {
 
 function trashView() {
   if(currentUser.role!=="admin") return '<div class="panel">Apenas o administrador acessa a lixeira.</div>';
-  return `<div class="panel"><h3>Cards excluídos</h3><p>Cards na lixeira ficam fora do funil, mapa, indicadores e atendimento. Novas mensagens desses números não são gravadas enquanto estiverem excluídos. Ao restaurar, o histórico e o responsável são preservados e o atendimento continua humano.</p>${trashContacts.length?`<div class="table-wrap"><table><thead><tr><th>CLIENTE</th><th>PERFIL</th><th>RESPONSÁVEL</th><th>EXCLUÍDO EM</th><th>AÇÃO</th></tr></thead><tbody>${trashContacts.map(c=>`<tr><td><strong>${esc(c.name)}</strong><br>+${esc(c.phone)}</td><td>${profileTag(c.lead_profile)}</td><td>${ownerTag(c)}</td><td>${date(c.deleted_at)}</td><td><button class="secondary" data-restore="${esc(c.id)}">Restaurar card</button></td></tr>`).join("")}</tbody></table></div>`:'<p>A lixeira está vazia.</p>'}</div>`;
+  return `<div class="panel"><h3>Cards excluídos</h3><p>Cards na lixeira ficam fora do funil, mapa, indicadores e atendimento. Novas mensagens desses números não são gravadas enquanto estiverem excluídos. Ao restaurar, o histórico e o responsável são preservados e o atendimento continua humano.</p>${trashContacts.length?`<div class="table-wrap"><table><thead><tr><th>CLIENTE</th><th>PERFIL</th><th>RESPONSÁVEL</th><th>EXCLUÍDO EM</th><th>AÇÃO</th></tr></thead><tbody>${trashContacts.map(c=>`<tr><td><strong>${esc(c.name)}</strong><br>+${esc(c.phone)}</td><td>${profileTag(c.lead_profile)}</td><td>${ownerTag(c)}${grasiOriginTag(c)}</td><td>${date(c.deleted_at)}</td><td><button class="secondary" data-restore="${esc(c.id)}">Restaurar card</button></td></tr>`).join("")}</tbody></table></div>`:'<p>A lixeira está vazia.</p>'}</div>`;
 }
 function bindTrash() {
   document.querySelectorAll("[data-restore]").forEach(button=>{

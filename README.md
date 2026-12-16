@@ -1,6 +1,8 @@
 # Sais Blue CRM — equipe e WhatsApp
 
-## Aplicativo único para atualizar — 2026.12.14.1
+## Aplicativo único para atualizar — 2026.12.16.1
+
+**Origem Grasi:** leads transferidos da antiga carteira recebem a tag **G**, ao lado da responsável atual. O filtro **Grasi (inativo)** inclui esses repasses e os cards que ainda pertencem à conta anterior. A origem é recuperada do histórico confirmado, sem redistribuir a carteira nem alterar etapas, valores ou datas. Veja [ORIGEM-GRASI.md](ORIGEM-GRASI.md).
 
 **Data manual e acompanhamento:** agendar uma chamada mantém as caixinhas D0/D1/D3 disponíveis. Ao marcar um atendimento, o CRM retoma a sequência do perfil e calcula a próxima chamada pela data real do registro. Desmarcar uma retomada por engano restaura o combinado anterior quando não restam novos atendimentos marcados. Veja [DATAS-VENDAS-E-RETORNOS.md](DATAS-VENDAS-E-RETORNOS.md).
 

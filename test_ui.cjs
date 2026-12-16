@@ -35,6 +35,8 @@ app.config['ACCESS_URL']=''
 with database(app) as db:
  db.execute('INSERT INTO users VALUES(?,?,?,?,?,1,?)',('admin-test','admin@example.test','Admin de demonstração',password(os.environ['TEST_PASSWORD']),'admin',time.time()))
  db.execute('INSERT INTO users VALUES(?,?,?,?,?,1,?)',('maria-test','maria@example.test','maria@example.test',password(os.environ['TEST_PASSWORD']),'member',time.time()))
+ db.execute('INSERT INTO users VALUES(?,?,?,?,?,0,?)',('grasi-former','former@example.test','Grasi',password(os.environ['TEST_PASSWORD']),'member',time.time()))
+ db.execute('INSERT INTO crm_settings VALUES(?,?)',('grasi_team_transition_20261209',json.dumps({'state':'done','access_revoked':True,'source_id':'grasi-former','source_name':'Grasi','transferred':{'chai':0,'maria':0}})))
 start_automation_worker(app)
 serve(app,host='127.0.0.1',port=3001,threads=4)
 `,
@@ -87,7 +89,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   await member.goto(base + "/");
   await member.waitForURL(url=>url.pathname==="/login");
   await login(admin, "admin@example.test", secret);
-  await admin.locator("#release-version").filter({hasText:"2026.12.14.1"}).waitFor();
+  await admin.locator("#release-version").filter({hasText:"2026.12.16.1"}).waitFor();
   assert.equal(await admin.locator("#new-contact").isVisible(), true);
   const appManifest=await admin.evaluate(async()=>(await fetch('/manifest.webmanifest')).json());
   assert.equal(appManifest.display,'standalone');
@@ -1059,6 +1061,42 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   assert.equal(await admin.locator('.qualification-panel').getByText('Encerrado como Perdido: cidade com revendedor parceiro exclusivo. Sem novas retomadas automáticas.',{exact:true}).count(),1);
   assert.equal(await member.evaluate(async id=>(await api('/api/contacts')).contacts.some(c=>c.id===id),partnerId),false);
   await admin.locator('#close-detail').click();
+  // A historical owner filter keeps the current owner and the member's privacy.
+  const origin = await admin.evaluate(async sellerId=>{
+    await api('/api/team/update',{id:'grasi-former',active:true});
+    const transferred=await api('/api/contacts',{name:'Carteira anterior Grasi',phone:'5554999999801',owner_id:'grasi-former',lead_profile:'Revenda'});
+    const retained=await api('/api/contacts',{name:'Perdido anterior Grasi',phone:'5554999999802',owner_id:'grasi-former',lead_profile:'Revenda',stage:'Perdido'});
+    const c=(await api('/api/contacts/'+transferred.id)).contact;
+    await api('/api/update',{id:c.id,revision:c.revision,owner_id:sellerId});
+    await api('/api/team/update',{id:'grasi-former',active:false});
+    return {transferred:transferred.id,retained:retained.id};
+  },seller.id);
+  await admin.reload();await admin.locator('body[data-auth=ready]').waitFor();
+  await admin.locator('[data-view=pipeline]').click();await admin.evaluate(async()=>load());
+  await admin.locator('#owner-filter').selectOption({label:'Grasi (inativo)'});await admin.evaluate(async()=>load());
+  assert.equal(await admin.locator('.card').count(),2);
+  const inherited=admin.locator(`.card[data-contact="${origin.transferred}"]`);
+  assert.equal(await inherited.locator('.grasi-origin').textContent(),'G');
+  assert.equal(await inherited.locator('.grasi-origin').getAttribute('aria-label'),'Origem: carteira da Grasi');
+  assert.equal(await inherited.locator('.owner-tag').textContent(),'Vendedora de demonstração');
+  assert.equal(await admin.locator(`.card[data-contact="${origin.retained}"] .grasi-origin`).count(),0);
+  await admin.locator('#profile-filter').selectOption('Consumidor Final');await admin.evaluate(async()=>load());
+  assert.equal(await admin.locator('.card').count(),0);
+  await admin.locator('#profile-filter').selectOption('Revenda');await admin.evaluate(async()=>load());
+  assert.equal(await admin.locator('.card').count(),2);
+  await admin.locator('[data-view=contacts]').click();await admin.evaluate(async()=>load());
+  assert.equal(await admin.locator('tbody .grasi-origin').count(),1);
+  await admin.locator(`tr[data-contact="${origin.transferred}"]`).click();
+  await admin.locator('#detail .grasi-origin').waitFor();
+  assert.equal(await admin.locator('#detail-form [name=owner_id]').inputValue(),seller.id);
+  await admin.locator('#close-detail').click();
+  await admin.setViewportSize({width:390,height:844});
+  assert.equal(await admin.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false);
+  await member.reload();await member.locator('body[data-auth=ready]').waitFor();
+  await member.locator('[data-view=pipeline]').click();await member.evaluate(async()=>load());
+  assert.equal(await member.locator(`.card[data-contact="${origin.transferred}"] .grasi-origin`).textContent(),'G');
+  assert.equal(await member.locator(`.card[data-contact="${origin.retained}"]`).count(),0);
+  assert.equal(await member.locator('#owner-filter').isHidden(),true);
   await member.getByRole("button", { name: "Sair", exact: true }).click();
   await member.waitForURL(url=>url.pathname==="/login");
   await member.screenshot({
@@ -1067,7 +1105,7 @@ serve(app,host='127.0.0.1',port=3001,threads=4)
   });
   assert.deepEqual(errors, []);
   console.log(
-    "UI OK: consumidor encaminhado ao parceiro exclusivo e Perdido, vendas por data, correção/cancelamento/restauração, Mapa sem Perdidos, filtro de etapa em Contatos, paginação, resumos condicionais, cards preservados, histórico e auditoria sob demanda, sino no card, D14/D30 e D7/D15 automáticos, Perdido automático e desfazer caixinhas, D3/D7 automáticos, atraso vermelho, filtros rápidos, rascunhos preservados, edição e movimento de cards sem cidade/UF, localização parcial e mapa, editar nome, avisos privados com som e sem perder rascunhos, WhatsApp, filtros combinados, exclusão e restauração, acesso restrito, anúncios, qualificação, distribuição, indicadores e mobile.",
+    "UI OK: tag G, filtro Grasi inativo com responsável atual e privacidade; consumidor encaminhado ao parceiro exclusivo e Perdido, vendas por data, correção/cancelamento/restauração, Mapa sem Perdidos, filtro de etapa em Contatos, paginação, resumos condicionais, cards preservados, histórico e auditoria sob demanda, sino no card, D14/D30 e D7/D15 automáticos, Perdido automático e desfazer caixinhas, D3/D7 automáticos, atraso vermelho, filtros rápidos, rascunhos preservados, edição e movimento de cards sem cidade/UF, localização parcial e mapa, editar nome, avisos privados com som e sem perder rascunhos, WhatsApp, filtros combinados, exclusão e restauração, acesso restrito, anúncios, qualificação, distribuição, indicadores e mobile.",
   );
 })()
   .catch((e) => {

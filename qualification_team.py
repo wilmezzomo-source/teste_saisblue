@@ -5,6 +5,8 @@ import time
 from qualification import ACTIVE_STEPS, settings
 
 TRANSITION_KEY='grasi_team_transition_20261209'
+GRASI_SOURCE_SQL="(SELECT json_extract(value,'$.source_id') FROM crm_settings WHERE key='grasi_team_transition_20261209' AND json_extract(value,'$.access_revoked')=1)"
+ORIGIN_BACKFILL_KEY='grasi_origin_backfill_v1'
 
 
 def transition_status(db):
@@ -12,12 +14,43 @@ def transition_status(db):
     return json.loads(row['value']) if row else None
 
 
+def install_grasi_origin_tracking(db):
+    db.executescript('''
+        CREATE INDEX IF NOT EXISTS contacts_grasi_origin ON contacts(grasi_origin,updated DESC,id)
+            WHERE deleted_at=0 AND grasi_origin=1;
+        CREATE TRIGGER IF NOT EXISTS grasi_origin_transfer AFTER UPDATE OF owner_id ON contacts
+        WHEN OLD.owner_id<>NEW.owner_id AND OLD.owner_id<>'' AND OLD.owner_id='''+GRASI_SOURCE_SQL+'''
+        BEGIN UPDATE contacts SET grasi_origin=1 WHERE id=NEW.id AND grasi_origin=0; END;
+    ''')
+
+
+def backfill_grasi_origins(db):
+    source=db.execute('SELECT '+GRASI_SOURCE_SQL).fetchone()[0]
+    if not source:return
+    marker=db.execute('SELECT value FROM crm_settings WHERE key=?',(ORIGIN_BACKFILL_KEY,)).fetchone()
+    if marker and marker['value']==source:return
+    # Previous releases already recorded the source ID in transfer audits.
+    # Assignment notifications and member-created cards also prove ownership.
+    db.execute('''UPDATE contacts SET grasi_origin=1 WHERE grasi_origin=0 AND owner_id<>? AND id IN (
+        SELECT contact_id FROM audit WHERE contact_id IS NOT NULL AND CASE WHEN json_valid(details) THEN
+            (action IN ('Carteira transferida após saída da equipe','Atendimento assumido') AND json_extract(details,'$.antes_id')=?)
+            OR (action='Oportunidade atualizada' AND json_extract(details,'$.owner_id.antes')=?)
+            OR (action='Oportunidade criada manualmente' AND user_id=?)
+            ELSE 0 END
+        UNION SELECT contact_id FROM notifications WHERE user_id=? AND kind IN ('new','assigned','restored')
+    )''',(source,source,source,source,source))
+    db.execute('INSERT INTO crm_settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
+               (ORIGIN_BACKFILL_KEY,source))
+
+
 def apply_grasi_transition(db):
     # Resolve identities only from the administrator's previously saved IDs.
     # Fresh installations never disable a person by matching their name.
     if not db.in_transaction:db.execute('BEGIN IMMEDIATE')
     record=transition_status(db) or {'state':'pending','access_revoked':False}
-    if record['state']=='done':return record
+    if record['state']=='done':
+        backfill_grasi_origins(db)
+        return record
     owners=settings(db).get('regional_owners',{})
     source_id=record.get('source_id') or owners.get('grasi','')
     if not source_id:return None
@@ -25,6 +58,7 @@ def apply_grasi_transition(db):
     def save():
         db.execute('INSERT INTO crm_settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value',
                    (TRANSITION_KEY,json.dumps(record,ensure_ascii=False)))
+        backfill_grasi_origins(db)
         return record
     primary=db.execute("SELECT value FROM crm_settings WHERE key='workspace_admin'").fetchone()
     source=db.execute("SELECT id,name FROM users WHERE id=? AND role='member'",(source_id,)).fetchone()
@@ -64,7 +98,7 @@ def apply_grasi_transition(db):
     for key in ('chai','maria'):
         clause="lead_profile IN ('Lojista','Revenda')" if key=='chai' else "lead_profile NOT IN ('Lojista','Revenda')"
         person=people[key]
-        db.execute('UPDATE contacts SET owner_id=?,owner=?,updated=?,revision=revision+1,qualification_state=CASE WHEN qualification_state IN ('+active+
+        db.execute('UPDATE contacts SET owner_id=?,owner=?,grasi_origin=1,updated=?,revision=revision+1,qualification_state=CASE WHEN qualification_state IN ('+active+
                    ") THEN 'human' ELSE qualification_state END WHERE owner_id=? AND stage<>'Perdido' AND "+clause,
                    (person['id'],person['name'],current,*ACTIVE_STEPS,source_id))
     record.update(state='done',reason='',transferred=counts,completed_at=current,

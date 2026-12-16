@@ -7,11 +7,12 @@ from datetime import timedelta
 import followups
 import sales
 from locations import CITY_BY_ID
+from qualification_team import GRASI_SOURCE_SQL
 
 STAGES=('Novo contato','Em atendimento','Negociação','Ganho','Perdido')
 PAGE_SIZE=30
 FIELDS=('id','name','phone','stage','value','owner','owner_id','source','created','updated','revision',
-        'city_id','city','state','instagram','ad_origin','manual_origin','lead_profile','qualification_state')
+        'city_id','city','state','instagram','ad_origin','manual_origin','lead_profile','qualification_state','grasi_origin')
 
 
 def init(db,revision):
@@ -137,7 +138,9 @@ def conditions(user,args,*,date=True,search=False):
     profile=args.get('profile','')
     if profile:sql.append('c.lead_profile=?');values.append('' if profile=='__pending__' else profile)
     owner=args.get('owner','')
-    if owner:sql.append('c.owner_id=?');values.append('' if owner=='__unassigned__' else owner)
+    if owner=='__unassigned__':sql.append("c.owner_id=''")
+    elif owner:
+        sql.append('(c.owner_id=? OR (c.grasi_origin=1 AND ?='+GRASI_SOURCE_SQL+'))');values.extend((owner,owner))
     if args.get('city'):sql.append('c.city_id=?');values.append(args['city'])
     selected_stage=args.get('filter_stage') or (args.get('stage') if args.get('view')=='map' else '')
     if selected_stage in STAGES:sql.append('c.stage=?');values.append(selected_stage)

@@ -133,6 +133,7 @@ class AccessControlTest(unittest.TestCase):
             # and invalidation triggers existed.
             for trigger in db.execute("SELECT name FROM sqlite_master WHERE type='trigger' AND name LIKE 'workspace_%'").fetchall():
                 db.execute('DROP TRIGGER '+trigger['name'])
+            db.execute('DROP TRIGGER grasi_origin_transfer')
             db.execute('DROP INDEX contacts_owner_updated')
             db.execute('DROP INDEX contacts_qualification')
             db.execute('ALTER TABLE contacts DROP COLUMN owner_id')

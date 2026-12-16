@@ -24,6 +24,8 @@ A transferência gera auditoria por card. Perguntas automáticas ainda pendentes
 
 O histórico de vendas e suas datas/valores são preservados. Conforme a regra financeira já adotada no CRM, as vendas são contabilizadas pela responsável **atual** do lead; portanto, as vendas dos cards transferidos passam a aparecer na carteira de Maria ou Chai.
 
+Desde a versão **2026.12.16.1**, os repasses da carteira anterior recebem a tag **G**. O filtro **Grasi (inativo)** também encontra esses cards, mantendo a responsável atual e a carteira privada de cada atendente. Os Perdidos ainda atribuídos à Grasi continuam no filtro, sem tag de transferência. Veja [ORIGEM-GRASI.md](ORIGEM-GRASI.md).
+
 ## Configuração e conferência
 
 Em **Integrações → Primeiro atendimento automático**, selecione as duas contas ativas: **Chai** e **Maria**. A tela do administrador mostra os totais da transferência ou a pendência para concluí-la. Atendentes continuam vendo somente sua carteira e não recebem acesso aos totais globais dessa operação.

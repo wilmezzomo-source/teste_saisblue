@@ -27,7 +27,7 @@ from notifications import notify_created, notify_assigned, notify_restored
 from web_push import public_key as push_public_key, validate_subscription
 from qualification import PROFILES, ACTIVE_STEPS, is_ad_referral, settings as qualification_settings, process_answer, process_outbox, handover
 from qualification_menu import incoming_body
-from qualification_team import apply_grasi_transition, transition_status
+from qualification_team import apply_grasi_transition, transition_status, install_grasi_origin_tracking
 from phone_numbers import manual_phone, phone_identity, legacy_brazil_variants
 import followups
 import sales
@@ -36,7 +36,7 @@ import workspace
 ROOT = Path(__file__).parent
 STAGES = ['Novo contato', 'Em atendimento', 'Negociação', 'Ganho', 'Perdido']
 SESSION_TTL = 12 * 3600
-RELEASE = '2026.12.14.1'
+RELEASE = '2026.12.16.1'
 
 
 class Problem(Exception):
@@ -175,7 +175,7 @@ def init_db(app):
                 ('auto_lost_at','REAL NOT NULL DEFAULT 0'),('auto_lost_revision','INTEGER NOT NULL DEFAULT -1'),
                 ('auto_lost_note',"TEXT NOT NULL DEFAULT ''"),
                 ('last_intent',"TEXT NOT NULL DEFAULT ''"),('last_intent_at','REAL NOT NULL DEFAULT 0')],
-            'contacts': [('revision', 'INTEGER NOT NULL DEFAULT 0'), ('city_id', "TEXT NOT NULL DEFAULT ''"), ('city', "TEXT NOT NULL DEFAULT ''"), ('state', "TEXT NOT NULL DEFAULT ''"), ('instagram', "TEXT NOT NULL DEFAULT ''"), ('ad_origin', 'INTEGER NOT NULL DEFAULT 0'), ('manual_origin', 'INTEGER NOT NULL DEFAULT 0'), ('lead_profile', "TEXT NOT NULL DEFAULT ''"), ('qualification_state', "TEXT NOT NULL DEFAULT 'not_started'"), ('qualification_attempts', 'INTEGER NOT NULL DEFAULT 0'), ('qualification_last_at', 'REAL NOT NULL DEFAULT 0')],
+            'contacts': [('grasi_origin','INTEGER NOT NULL DEFAULT 0'), ('revision', 'INTEGER NOT NULL DEFAULT 0'), ('city_id', "TEXT NOT NULL DEFAULT ''"), ('city', "TEXT NOT NULL DEFAULT ''"), ('state', "TEXT NOT NULL DEFAULT ''"), ('instagram', "TEXT NOT NULL DEFAULT ''"), ('ad_origin', 'INTEGER NOT NULL DEFAULT 0'), ('manual_origin', 'INTEGER NOT NULL DEFAULT 0'), ('lead_profile', "TEXT NOT NULL DEFAULT ''"), ('qualification_state', "TEXT NOT NULL DEFAULT 'not_started'"), ('qualification_attempts', 'INTEGER NOT NULL DEFAULT 0'), ('qualification_last_at', 'REAL NOT NULL DEFAULT 0')],
             'messages': [('channel', "TEXT NOT NULL DEFAULT 'local'"), ('status', "TEXT NOT NULL DEFAULT ''"), ('external_id', 'TEXT'), ('author', "TEXT NOT NULL DEFAULT ''"), ('error_code','INTEGER'), ('error_detail', "TEXT NOT NULL DEFAULT ''"), ('automation', 'INTEGER NOT NULL DEFAULT 0'), ('automation_step', "TEXT NOT NULL DEFAULT ''"), ('send_started', 'REAL NOT NULL DEFAULT 0'), ('automation_kind',"TEXT NOT NULL DEFAULT 'question'"), ('automation_cycle',"TEXT NOT NULL DEFAULT ''")],
         }.items():
             existing = {r['name'] for r in db.execute(f'PRAGMA table_info({table})')}
@@ -209,6 +209,7 @@ def init_db(app):
                 referred = False
             if referred:
                 db.execute('UPDATE contacts SET ad_origin=1 WHERE id=?', (row['id'],))
+        install_grasi_origin_tracking(db)
         workspace.init(db,RELEASE)
         repair_maria_display_name(db)
         apply_grasi_transition(db)
@@ -784,7 +785,7 @@ def create_app(config=None):
         admin()
         with database(app) as db:
             rows = [dict(r) for r in db.execute('''SELECT id,name,phone,owner,owner_id,lead_profile,city,state,
-                stage,value,deleted_at,revision FROM contacts WHERE deleted_at>0 ORDER BY deleted_at DESC''')]
+                stage,value,deleted_at,revision,grasi_origin FROM contacts WHERE deleted_at>0 ORDER BY deleted_at DESC''')]
         return jsonify(contacts=rows)
 
     @app.get('/api/notifications')
@@ -1041,7 +1042,7 @@ def create_app(config=None):
             handover(db, c['id'], audit, 'Transferência para atendimento humano')
             db.execute('UPDATE contacts SET owner=?,owner_id=? WHERE id=?', (owner, owner_id, c['id']))
             notify_assigned(db,c['id'],c['owner_id'],g.user['id'])
-            audit(db, 'Atendimento assumido', c['id'], {'responsável':owner})
+            audit(db, 'Atendimento assumido', c['id'], {'responsável':owner,'antes_id':c['owner_id'],'depois_id':owner_id})
         return jsonify(ok=True)
 
     @app.post('/api/messages')
