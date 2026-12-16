@@ -20,3 +20,9 @@ No servidor, use **Sais Blue CRM → Atualizar e abrir CRM**, confirme **2026.12
 - Chromium aprovou G no card, na ficha e em Contatos; filtro Grasi (inativo), perfil combinado, responsável atual, carteira privada e tela de celular. Service worker e sintaxe conferidos.
 
 Os testes não acessam o banco da empresa nem enviam mensagens para clientes reais.
+
+- [Verificação no Windows](https://github.com/wilmezzomo-source/teste_saisblue/actions/runs/49857723471): concluída com sucesso, incluindo compilação do aplicativo, suíte de testes, instalação/reinício e service worker.
+- Pacote imutável: `e26172e9d0dd996eb6b5bd7d46b694811c6b774a`; 174 arquivos e 3852858 bytes. Conteúdo comparado arquivo por arquivo com o código publicado, sem banco ou credenciais.
+- SHA-256: `9032be2d260c11c3b88ffe1620ff265793a14b21637bc22e570cf12770dc83fa`.
+
+A execução Windows acima antecedeu a ativação do manifesto 2026.12.16.1; a instalação pelo canal nesse teste ainda consultou a versão 2026.12.14.1. O pacote novo teve conteúdo e integridade conferidos separadamente.
