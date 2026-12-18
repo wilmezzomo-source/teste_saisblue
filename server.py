@@ -36,7 +36,7 @@ import workspace
 ROOT = Path(__file__).parent
 STAGES = ['Novo contato', 'Em atendimento', 'Negociação', 'Ganho', 'Perdido']
 SESSION_TTL = 12 * 3600
-RELEASE = '2026.12.16.1'
+RELEASE = '2026.12.18.1'
 
 
 class Problem(Exception):

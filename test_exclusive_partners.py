@@ -42,6 +42,7 @@ class ExclusivePartnerTest(unittest.TestCase):
                 self.assertEqual(len(sent),1);self.assertEqual(sent[0]['status'],'accepted')
                 self.assertIn('revendedor parceiro exclusivo',sent[0]['body'])
                 self.assertIn('compra diretamente com ele',sent[0]['body'])
+                self.assertEqual(sent[0]['body'].count('https://saisblue.com.br'),1)
                 self.assertIn(f'{city}/{state}',sent[0]['body'])
                 self.assertNotIn('consultora',sent[0]['body'])
                 self.assertEqual(c['followup']['queue'],'closed')

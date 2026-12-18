@@ -431,6 +431,8 @@ class QualificationTest(unittest.TestCase):
         self.assertEqual(len(self.sent),5)
         self.assertTrue(all(m['type']=='interactive' for m in self.sent[:-1]))
         self.assertEqual(self.sent[-1]['type'],'text')
+        self.assertEqual(sent_text(self.sent[-1]).count('https://saisblue.com.br'),1)
+        self.assertTrue(all('https://saisblue.com.br' not in sent_text(m) for m in self.sent[:-1]))
 
     def test_reply_cancels_queued_reminder_and_restarts_for_only_missing_fields(self):
         self.enable();anchor=time.time()+1

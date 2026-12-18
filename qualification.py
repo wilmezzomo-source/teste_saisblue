@@ -14,7 +14,9 @@ from qualification_dialogue import (LABEL_PROFILE, LABEL_WAIT, is_label_interest
 PROFILES = ('Lojista', 'Revenda', 'Consumidor Final', LABEL_PROFILE)
 ACTIVE_STEPS = ('waiting_profile','waiting_city','waiting_label')
 WELCOME = 'Oi! Sou o assistente virtual da Sais Blue. '
-COMPLETION = 'Seu atendimento foi registrado. Em breve, uma consultora entrará em contato com você por aqui.'
+STORE_URL = 'https://saisblue.com.br'
+STORE_INVITATION = 'Se quiser, você também pode ver as peças e comprar direto pelo site: '+STORE_URL
+COMPLETION = 'Seu atendimento foi registrado. Em breve, uma consultora entrará em contato com você por aqui.\n\n'+STORE_INVITATION
 EXCLUSIVE_PARTNER_STEP = 'exclusive_partner'
 # IBGE municipality IDs include the UF: Sarandi/PR and Tapejara/PR are not covered.
 EXCLUSIVE_CONSUMER_CITIES = frozenset((
@@ -34,6 +36,11 @@ REMINDER_OFFSETS = (20*60, 3*3600, 8*3600)
 MIN_REMINDER_GAP = 60*60
 FINAL_REMINDER_AFTER = 23*3600+50*60
 WINDOW = 24*3600
+
+
+def with_store_link(body):
+    return body if STORE_URL in body else body+'\n\n'+STORE_INVITATION
+
 
 def is_ad_referral(referral):
     if not isinstance(referral, dict):
@@ -120,7 +127,7 @@ def next_question(profile, pending_city='', pending_state='', variant=0):
 
 def reminder_text(profile, pending_city, pending_state, attempt, final=False):
     if final:
-        return 'Vou deixar a conversa em aberto por aqui. Quando quiser retomar, é só responder esta mensagem. Se preferir encerrar as mensagens, responda SAIR.'
+        return with_store_link('Vou deixar a conversa em aberto por aqui. Quando quiser retomar, é só responder esta mensagem. Se preferir encerrar as mensagens, responda SAIR.')
     question=next_question(profile,pending_city,pending_state,attempt-1)
     if attempt==1:
         return 'Oi! '+question+' Se preferir encerrar as mensagens, responda SAIR.'
@@ -152,7 +159,7 @@ def routing_group(profile, state):
 
 
 def exclusive_partner_reply(city):
-    return (f'Em {city["name"]}/{city["state"]}, a Sais Blue tem um revendedor parceiro exclusivo. '
+    return with_store_link(f'Em {city["name"]}/{city["state"]}, a Sais Blue tem um revendedor parceiro exclusivo. '
             'Para comprar peças para seu uso, procure o revendedor parceiro da sua cidade '
             'e faça a compra diretamente com ele. Obrigado pelo interesse na Sais Blue!')
 
@@ -738,10 +745,12 @@ def process_outbox(app, connect, transmit, audit):
                     finish_label(db,c['id'],audit,missing=True)
                     audit(db,'Marca própria encaminhada com dados disponíveis',c['id'],{'motivo':'Pergunta opcional não enviada antes do encerramento da janela'},actor='Assistente Sais Blue')
             return True
-        # Upgrade only unsent automatic confirmations, including older queued
-        # messages containing the responsible person's name. Preserve history.
-        if row['automation_step']=='completed' and row['body']!=COMPLETION:
-            db.execute('UPDATE messages SET body=? WHERE id=?',(COMPLETION,row['id']))
+        # Upgrade only unsent closing messages. Preserve their routing and the
+        # history of messages already sent; the website is part of the same send.
+        closing_body=COMPLETION if row['automation_step']=='completed' else (
+            with_store_link(row['body']) if row['automation_kind']=='final' or row['automation_step']==EXCLUSIVE_PARTNER_STEP else row['body'])
+        if closing_body!=row['body']:
+            db.execute('UPDATE messages SET body=? WHERE id=?',(closing_body,row['id']))
             row=db.execute('SELECT * FROM messages WHERE id=?',(row['id'],)).fetchone()
         if not app.config['META_ACCESS_TOKEN'] or not app.config['META_PHONE_NUMBER_ID']:
             db.execute("UPDATE messages SET status='failed' WHERE id=?", (row['id'],))

@@ -1,6 +1,8 @@
 # Sais Blue CRM — equipe e WhatsApp
 
-## Aplicativo único para atualizar — 2026.12.16.1
+## Aplicativo único para atualizar — 2026.12.18.1
+
+**Site na última mensagem:** a confirmação do atendimento, a orientação ao parceiro exclusivo e a última retomada sem resposta incluem um convite para ver as peças e comprar em https://saisblue.com.br. O encaminhamento atual é preservado. Veja [SITE-NAS-MENSAGENS.md](SITE-NAS-MENSAGENS.md).
 
 **Origem Grasi:** leads transferidos da antiga carteira recebem a tag **G**, ao lado da responsável atual. O filtro **Grasi (inativo)** inclui esses repasses e os cards que ainda pertencem à conta anterior. A origem é recuperada do histórico confirmado, sem redistribuir a carteira nem alterar etapas, valores ou datas. Veja [ORIGEM-GRASI.md](ORIGEM-GRASI.md).
 

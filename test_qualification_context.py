@@ -53,6 +53,7 @@ class ContextualQualificationTest(unittest.TestCase):
             self.assertEqual((c['lead_profile'],c['city'],c['state'],c['owner_id']),(profile,city,state,owner))
             self.assertEqual(c['stage'],'Novo contato')
             self.assertEqual(self.text(),COMPLETION)
+            self.assertEqual(self.text().count('https://saisblue.com.br'),1)
 
     def test_declining_private_label_does_not_steal_personal_use_routing(self):
         from qualification import parse_profile
